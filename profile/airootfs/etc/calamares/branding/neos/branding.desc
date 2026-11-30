@@ -21,10 +21,10 @@ strings:
     # stay generic. The committed values are the fallback for an unmodified
     # local build — never a date, which is stale the day after it is written
     # (reports/v2026.09.22/UPDATES_NEEDED.md, M10).
-    productVersion:      2026.07
-    shortProductVersion: 2026.07
-    versionedName:       NeOS 2026.07
-    shortVersionedName:  NeOS 2026.07
+    productVersion:      2026.11
+    shortProductVersion: 2026.11
+    versionedName:       NeOS 2026.11 (Beta)
+    shortVersionedName:  NeOS 2026.11
     bootloaderEntryName: NeOS
     # URLs for the welcome-page info buttons. Calamares reads the URLs from here;
     # welcome.conf's show*Url booleans decide which buttons appear. Without these

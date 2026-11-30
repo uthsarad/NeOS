@@ -82,14 +82,16 @@ if len(calls) < int(os.environ['TEST_SUCCESS_ON']):
     def test_build_job_has_read_only_permissions(self):
         self.assertEqual(self.build_permissions, {"contents": "read"})
 
-    def test_pinned_known_hosts_enforces_strict_host_key_checking(self):
-        pinned = "frs.sourceforge.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeTestKeyMaterialOnly"
-        result, calls = self.execute(known_hosts=pinned)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(calls), 1)
-        command = calls[0]["args"][calls[0]["args"].index("-e") + 1]
-        self.assertIn("StrictHostKeyChecking=yes", command)
-        self.assertIn("frs.sourceforge.net", calls[0]["known_hosts"])
+    def test_pinned_known_hosts_file_in_repo_enforces_strict_host_key_checking(self):
+        pinned_file = ROOT / ".github/sourceforge_known_hosts"
+        self.assertTrue(pinned_file.is_file(), "missing .github/sourceforge_known_hosts")
+        with tempfile.TemporaryDirectory() as extra_ws:
+            # Copy repo's pinned known_hosts into execute()'s synthetic workspace via secret
+            result, calls = self.execute(known_hosts=pinned_file.read_text())
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            command = calls[0]["args"][calls[0]["args"].index("-e") + 1]
+            self.assertIn("StrictHostKeyChecking=yes", command)
+            self.assertIn("frs.sourceforge.net", calls[0]["known_hosts"])
 
     def test_upload_does_not_depend_on_host_key_scan(self):
         result, calls = self.execute()

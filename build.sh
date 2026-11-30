@@ -216,6 +216,11 @@ bash tools/gen-build-conf.sh "$REPO_ROOT" "$REPO_ROOT/$BUILD_CONF"
 # Medieval GRUB artwork and fonts are committed for ISO and installed use.
 # Regenerate only when changing the design: python3 tools/gen-grub-theme.py.
 
+# Ensure no host Python bytecode caches sit inside profile/airootfs before
+# mkarchiso packages the SquashFS image.
+find "$REPO_ROOT/$PROFILE_DIR/airootfs" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+find "$REPO_ROOT/$PROFILE_DIR/airootfs" -type f -name '*.py[co]' -delete 2>/dev/null || true
+
 # Generate the netinstall manifests (Calamares pacstrap package list + overlay
 # copy manifest). Shared with CI -- tools/gen-manifests.sh is the single source
 # of truth; a stale manifest means installed systems silently miss files.

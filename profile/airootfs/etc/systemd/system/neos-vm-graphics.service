@@ -1,10 +1,10 @@
 [Unit]
 Description=NeOS VM graphics fallback (software rendering and graphical seat)
 # Must apply before the display manager starts so the login session inherits
-# the environment. Skipped automatically on bare metal.
+# the environment, and also run on bare metal so a disk migrated out of a VM
+# clears any auto-added VM software-rendering line from /etc/environment.
 Before=display-manager.service sddm.service
 After=systemd-udevd.service systemd-modules-load.service
-ConditionVirtualization=vm
 
 [Service]
 Type=oneshot

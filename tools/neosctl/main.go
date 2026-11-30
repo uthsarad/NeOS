@@ -42,6 +42,10 @@ func main() {
 		mirrorlistPath := "profile/airootfs/etc/pacman.d/neos-mirrorlist"
 		if len(os.Args) >= 3 {
 			mirrorlistPath = os.Args[2]
+		} else if _, err := os.Stat(mirrorlistPath); os.IsNotExist(err) {
+			if _, sysErr := os.Stat("/etc/pacman.d/neos-mirrorlist"); sysErr == nil {
+				mirrorlistPath = "/etc/pacman.d/neos-mirrorlist"
+			}
 		}
 		if err := runRankMirrors(mirrorlistPath); err != nil {
 			fmt.Fprintf(os.Stderr, "%s[FAIL] Mirror ranking failed:%s %v\n", ColorRed, ColorReset, err)
@@ -171,6 +175,10 @@ func benchmarkMirrors(urls []string) error {
 		if r.Err == nil {
 			validResults = append(validResults, r)
 		}
+	}
+
+	if len(validResults) == 0 {
+		return fmt.Errorf("all %d mirror(s) failed connectivity or HTTP status checks", len(urls))
 	}
 
 	sort.Slice(validResults, func(i, j int) bool {

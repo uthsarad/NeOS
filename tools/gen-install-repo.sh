@@ -302,17 +302,74 @@ if [[ "$SKIP_DOWNLOAD" == false ]]; then
     # pacman itself, so re-runs only fetch what is actually absent.
     TMPDB="$(mktemp -d /tmp/neos-pacdb.XXXXXX)"
     trap 'rm -rf "$TMPDB"' EXIT
-    if pacman -Sy --noconfirm --config "$BUILD_CONF" --dbpath "$TMPDB" 2>/dev/null; then
-        pacman -Sw --noconfirm \
-            --config "$BUILD_CONF" \
-            --dbpath "$TMPDB" \
-            --cachedir "$REPO_DIR" \
-            "${PKGS[@]}" 2>/dev/null || {
-            echo "Warning: Some packages failed to download. Install will still work with internet."
-        }
-    else
-        echo "Warning: Could not sync databases. Install will still work with internet."
+    if ! pacman -Sy --noconfirm --config "$BUILD_CONF" --dbpath "$TMPDB"; then
+        echo "Error: Could not sync pacman databases for offline install repo." >&2
+        exit 1
     fi
+    if ! pacman -Sw --noconfirm \
+        --config "$BUILD_CONF" \
+        --dbpath "$TMPDB" \
+        --cachedir "$REPO_DIR" \
+        "${PKGS[@]}"; then
+        echo "Error: One or more packages failed to download for the offline install repo." >&2
+        exit 1
+    fi
+
+    # Official Arch and Chaotic-AUR sync databases carry base64 %PGPSIG% fields
+    # inside <repo>.db rather than separate .sig files in the pacman cache.
+    # Extract detached .sig files from the verified sync DBs before `repo-add`
+    # runs so `neos.db.tar.zst` embeds %PGPSIG% and `SigLevel = Required` in
+    # neos-pacstrap succeeds offline.
+    python3 - "$TMPDB/sync" "$REPO_DIR" <<'PYSIG'
+import base64
+from pathlib import Path
+import sys
+import tarfile
+
+sync_dir = Path(sys.argv[1])
+repo_dir = Path(sys.argv[2])
+sigs = {}
+
+for db_file in sorted(sync_dir.glob("*.db")):
+    try:
+        with tarfile.open(db_file, "r:*") as tf:
+            for member in tf.getmembers():
+                if not member.isfile() or not member.name.endswith("/desc"):
+                    continue
+                f = tf.extractfile(member)
+                if f is None:
+                    continue
+                lines = [ln.strip() for ln in f.read().decode("utf-8", "replace").splitlines()]
+                fname = pgpsig = None
+                for i, ln in enumerate(lines):
+                    if ln == "%FILENAME%" and i + 1 < len(lines):
+                        fname = lines[i + 1]
+                    elif ln == "%PGPSIG%" and i + 1 < len(lines):
+                        pgpsig = lines[i + 1]
+                if fname and pgpsig and fname not in sigs:
+                    sigs[fname] = pgpsig
+    except Exception as exc:
+        print(f"Warning: could not read {db_file}: {exc}", file=sys.stderr)
+
+written = 0
+missing = []
+for pkg in sorted(repo_dir.glob("*.pkg.tar.zst")):
+    sig_path = Path(str(pkg) + ".sig")
+    if sig_path.is_file() and sig_path.stat().st_size > 0:
+        continue
+    b64 = sigs.get(pkg.name)
+    if b64:
+        sig_path.write_bytes(base64.b64decode(b64))
+        written += 1
+    else:
+        missing.append(pkg.name)
+
+print(f"Extracted {written} detached package signature(s) from sync databases.")
+if missing:
+    print(f"Error: Missing PGP signatures for {len(missing)} package(s): {', '.join(missing[:10])}", file=sys.stderr)
+    sys.exit(1)
+PYSIG
+
     rm -rf "$TMPDB"
     trap - EXIT
 else
@@ -350,10 +407,10 @@ cd "$REPO_DIR"
 rm -f neos.db* neos.files* 2>/dev/null || true
 
 # Create repo database with all packages (stale packages already removed above)
-repo-add --quiet neos.db.tar.zst ./*.pkg.tar.zst 2>/dev/null || {
-    echo "Warning: repo-add failed. Some packages may be missing."
-    echo "Install will still work with internet connection."
-}
+if ! repo-add --quiet neos.db.tar.zst ./*.pkg.tar.zst; then
+    echo "Error: repo-add failed while generating neos.db.tar.zst" >&2
+    exit 1
+fi
 
 # ---- Report ----------------------------------------------------------------
 PKG_COUNT=$(find "$REPO_DIR" -name '*.pkg.tar.zst' 2>/dev/null | wc -l)

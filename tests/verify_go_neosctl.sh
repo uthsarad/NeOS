@@ -24,8 +24,8 @@ if ! command -v go &> /dev/null; then
     exit 0
 fi
 
-echo "Building Go neosctl tool..."
-(cd tools/neosctl && go build -o /tmp/neosctl .)
+echo "Building and testing Go neosctl tool..."
+(cd tools/neosctl && go test ./... && go build -o /tmp/neosctl .)
 
 echo "Verifying audit consolidation ownership..."
 # The Go duplicate audit was consolidated into tools/neos-profile-audit (Rust);
@@ -49,7 +49,7 @@ else
         cat /tmp/neosctl_rank.log
         exit 1
     fi
-    echo "[WARN] Live network unavailable for mirror ranking; command dispatch verified."
+    echo "  (Live network unavailable for mirror ranking; command dispatch verified.)"
 fi
 rm -f /tmp/neosctl /tmp/neosctl_rank.log
 echo "[PASS] Go neosctl audit passed successfully."

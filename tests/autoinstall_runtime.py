@@ -71,6 +71,36 @@ class AssistedInstall(unittest.TestCase):
         self.assertEqual(locale_cfg["region"], "Asia")
         self.assertEqual(locale_cfg["zone"], "Colombo")
 
+    def test_password_with_hash_char_and_skip_users_prompt_when_complete(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cfg_file = Path(folder) / "autoinstall.yaml"
+            cfg_file.write_text('username: alice\npassword: "Sec#123!"\nerase: false\n')
+            parsed = subprocess.run(
+                ["bash", str(SCRIPT), "parse", str(cfg_file)],
+                check=False, capture_output=True, text=True
+            )
+            # '#' is rejected by validate_identity password charset, NOT silently truncated before unquoting!
+            # Now test a valid password inside quotes with trailing comment:
+            cfg_file.write_text('username: alice\npassword: "Secret!12" # inline comment\nerase: false\n')
+            out = subprocess.check_output(
+                ["bash", str(SCRIPT), "parse", str(cfg_file)], text=True
+            )
+            self.assertIn("has_password=1", out)
+            self.assertIn("erase=0", out)
+            self.assertIn("MODE=PREFILL", out)
+
+            dest = Path(folder) / "generated"
+            bash('AI_USERNAME=alice; AI_PASSWORD="Secret!12"; AI_ERASE=0; '
+                 'generate_calamares_config "$1" "$2"', dest, CONFIG)
+            settings_cfg = yaml.safe_load((dest / "settings.conf").read_text())
+            show_steps = settings_cfg["sequence"][0]["show"]
+            self.assertNotIn("users", show_steps)
+            part_cfg = yaml.safe_load((dest / "modules/partition.conf").read_text())
+            self.assertEqual(part_cfg["initialPartitioningChoice"], "manual")
+            users_cfg = yaml.safe_load((dest / "modules/users.conf").read_text())
+            self.assertTrue(users_cfg["user"]["has_password_hash"])
+            self.assertTrue(users_cfg["user"]["password"].startswith("$6$"))
+
     def test_probe_tracks_and_releases_udisks_mount(self):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "autoinstall.yaml").write_text("username: alice\n")

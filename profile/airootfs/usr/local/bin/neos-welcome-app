@@ -241,10 +241,9 @@ class NeosWelcome(QWidget):
         # onboarding so it does not open again at the next login.
         if not is_live_mode():
             try:
-                config_dir = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
-                neos_dir = os.path.join(config_dir, "neos")
-                os.makedirs(neos_dir, exist_ok=True)
-                pathlib.Path(os.path.join(neos_dir, "firstboot-done")).touch()
+                done_path = firstboot_done_path()
+                os.makedirs(os.path.dirname(done_path), exist_ok=True)
+                pathlib.Path(done_path).touch()
             except OSError as e:
                 print(f"Error saving onboarding state: {e}", file=sys.stderr)
         super().closeEvent(event)
@@ -259,7 +258,11 @@ class NeosWelcome(QWidget):
         self.installer.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.installer.errorOccurred.connect(self.installer_error)
         self.installer.finished.connect(self.installer_finished)
-        self.installer.start('/usr/local/bin/neos-welcome', [])
+        args = []
+        staged_cfg = autoinstall_config_dir()
+        if staged_cfg:
+            args = ['--config', staged_cfg]
+        self.installer.start('/usr/local/bin/neos-welcome', args)
 
     def installer_error(self, error):
         if error == QProcess.ProcessError.FailedToStart:
@@ -296,6 +299,19 @@ class NeosWelcome(QWidget):
                 print(f"Error launching app center: {e}", file=sys.stderr)
 
 
+def firstboot_done_path():
+    config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(config_dir, "neos", "firstboot-done")
+
+
+def autoinstall_config_dir():
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    candidate = os.path.join(runtime_dir, "neos-calamares-autoinstall")
+    if os.path.isfile(os.path.join(candidate, "settings.conf")):
+        return candidate
+    return ""
+
+
 def is_live_mode():
     return (
         os.path.exists('/run/archiso/bootmnt') or
@@ -328,21 +344,37 @@ def get_os_version():
 
 
 if __name__ == '__main__':
-    if not is_live_mode() and os.path.exists(os.path.expanduser('~/.config/neos/firstboot-done')) and '--force' not in sys.argv:
+    if not is_live_mode() and os.path.exists(firstboot_done_path()) and '--force' not in sys.argv:
         sys.exit(0)
-    # cidata autoinstall: if an unattended config is already visible, hand off
-    # and do not open the welcome window on top of Calamares.
-    if is_live_mode() and os.path.isfile('/usr/local/bin/neos-autoinstall'):
-        try:
-            probe = subprocess.run(
-                ['/usr/local/bin/neos-autoinstall', 'probe'],
-                capture_output=True, text=True, timeout=8, check=False,
-            )
-            if 'MODE=UNATTENDED' in (probe.stdout or ''):
-                subprocess.Popen(['/usr/local/bin/neos-autoinstall', 'apply'])
-                sys.exit(0)
-        except Exception:
-            pass
+    # cidata autoinstall: `neos-autoinstall apply` autostarts in phase 1, so if
+    # it is already running or Calamares is already up, do not race it on cidata
+    # udisks mounts. Only probe directly when invoked standalone (or if apply
+    # already exited) and suppress the welcome window when MODE=UNATTENDED.
+    if is_live_mode() and os.path.isfile('/usr/local/bin/neos-autoinstall') and '--force' not in sys.argv:
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        lock_dir = os.path.join(runtime_dir, "neos-autoinstall.lock")
+        if os.path.isdir(lock_dir):
+            # Phase-1 autoinstall apply is actively probing/staging; wait briefly
+            # for it to finish staging or launch Calamares so mounts never collide.
+            import time
+            deadline = time.monotonic() + 6.0
+            while os.path.isdir(lock_dir) and time.monotonic() < deadline:
+                if subprocess.run(['pgrep', '-x', 'calamares'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+                    sys.exit(0)
+                time.sleep(0.25)
+        if subprocess.run(['pgrep', '-x', 'calamares'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            sys.exit(0)
+        if not os.path.isdir(lock_dir):
+            try:
+                probe = subprocess.run(
+                    ['/usr/local/bin/neos-autoinstall', 'probe'],
+                    capture_output=True, text=True, timeout=8, check=False,
+                )
+                if 'MODE=UNATTENDED' in (probe.stdout or ''):
+                    subprocess.Popen(['/usr/local/bin/neos-autoinstall', 'apply'])
+                    sys.exit(0)
+            except Exception:
+                pass
     app = QApplication(sys.argv)
     app.setApplicationName('NeOS')
     app.setDesktopFileName('neos-welcome')

@@ -13,6 +13,7 @@ on:
   # trigger the gates only ran after a merge, i.e. they could not gate anything
   # (reports/v2026.09.18 H3/O3).
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [testing, main]
   workflow_dispatch:
     inputs:
@@ -202,11 +203,13 @@ jobs:
 
   build:
     needs: test
-    # Runs on pull requests too, so the ISO *build* is verified before merge.
-    # Least privilege: `build` runs inside a --privileged container and executes
-    # PR code, so it NEVER receives `contents: write` or release upload secrets.
-    # Publishing is isolated in the separate `publish` job below, which runs
-    # only on pushes to refs/heads/{main,testing} outside the privileged container.
+    # Runs on same-repository pull requests so the ISO *build* is verified before
+    # merge. Untrusted fork pull requests are gated out of `--privileged` container
+    # execution so external contributors cannot escape the container on runners
+    # without maintainer approval (they still run all static + toolchain + security
+    # gates in `test`). Least privilege: `build` NEVER receives `contents: write`
+    # or release upload secrets; publishing is isolated in `publish` below.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
 
@@ -364,12 +367,9 @@ jobs:
               -H "Content-Type: application/json" \
               -H "x-api-key: $ANTHROPIC_API_KEY" \
               -H "anthropic-version: 2023-06-01" \
-              -H "anthropic-beta: server-side-fallback-2026-07-01" \
               -d '{
-                "model": "claude-opus-5-5",
-                "max_tokens": 1024,
-                "output_config": {"effort": "low"},
-                "fallbacks": "default",
+                "model": "claude-sonnet-4-5",
+                "max_tokens": 64,
                 "messages": [{"role": "user", "content": "Invent ONE short, evocative release codename (1-3 words) for a Linux distro build, in the theme of fish species/breeds (real or a plausible-sounding invented one). Respond with ONLY the codename text — no quotes, no punctuation, no explanation."}]
               }' 2>/dev/null || true)
             CODENAME=$(echo "$RESPONSE" | jq -r '.content[] | select(.type=="text") | .text' 2>/dev/null \
@@ -433,35 +433,7 @@ jobs:
 
           bash build.sh --ci --no-offline-repo
 
-      - name: Combine ISO parts if split
-        run: |
-          set -euo pipefail
-
-          cd "$GITHUB_WORKSPACE/out" || exit 1
-
-          shopt -s nullglob
-
-          parts=(neos-*.iso.part*)
-
-          if (( ${#parts[@]} > 0 )); then
-            echo "Found ISO part files, combining them..."
-
-            base_name="${parts[0]%.part*}"
-
-            echo "Combining into: $base_name"
-
-            printf '%s\n' "${parts[@]}" | sort -V | xargs cat > "$base_name"
-
-            echo "Combined ISO created: $base_name"
-
-            ls -lh "$base_name"
-
-            rm -f "${parts[@]}"
-          else
-            echo "No split ISO parts found, using existing ISO file"
-          fi
-
-          ls -lh
+          ls -lh "$GITHUB_WORKSPACE/out"
 
       # NOTE: ISO validation (verify_iso_grub.sh, verify_iso_calamares_libs.sh,
       # verify_iso_smoketest.sh) runs inside build.sh, so it is no longer
@@ -557,14 +529,20 @@ jobs:
           TAG_VAL="${CODENAME_VAL}-b${RUN_NUM}${BRANCH_SUFFIX}"
           echo "value=$TAG_VAL" >> "$GITHUB_OUTPUT"
 
-          # Release body = the CHANGELOG section for this VERSION (empty file
-          # if the section is missing; generate_release_notes still fills in
-          # the commit list).
-          awk -v ver="$VERSION" '
-            $0 ~ "^## \\[" ver "\\]" { flag = 1; next }
+          # Release body = the Unreleased section when non-empty (on testing),
+          # otherwise the exact literal CHANGELOG section for VERSION.
+          awk '
+            /^## \[Unreleased\]/ { flag = 1; next }
             /^## \[/ { flag = 0 }
             flag { print }
           ' CHANGELOG.md > release-body.md
+          if [[ -z "$(tr -d "[:space:]" < release-body.md)" ]]; then
+            awk -v hdr="## [$VERSION]" '
+              index($0, hdr) == 1 { flag = 1; next }
+              /^## \[/ { flag = 0 }
+              flag { print }
+            ' CHANGELOG.md > release-body.md
+          fi
 
           if [[ -n "${SOURCEFORGE_PROJECT:-}" ]]; then
             SF_URL="https://sourceforge.net/projects/${SOURCEFORGE_PROJECT}/files/${REF_NAME}/${TAG_VAL}/"

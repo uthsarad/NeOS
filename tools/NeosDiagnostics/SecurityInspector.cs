@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Neos.Diagnostics;
 
@@ -15,6 +16,20 @@ public class DiagnosticReport
 
 public static class SecurityInspector
 {
+    private static string StripComments(string content)
+    {
+        return string.Join(
+            "\n",
+            content.Split('\n')
+                   .Select(line =>
+                   {
+                       int idx = line.IndexOf('#');
+                       return (idx >= 0 ? line.Substring(0, idx) : line).Trim();
+                   })
+                   .Where(line => line.Length > 0)
+        );
+    }
+
     public static DiagnosticReport RunAudit(string rootPath)
     {
         var report = new DiagnosticReport();
@@ -23,7 +38,7 @@ public static class SecurityInspector
         string secSysctl = Path.Combine(rootPath, "profile", "airootfs", "etc", "sysctl.d", "90-neos-security.conf");
         if (File.Exists(secSysctl))
         {
-            string content = File.ReadAllText(secSysctl);
+            string content = StripComments(File.ReadAllText(secSysctl));
             report.Checks.Add(new DiagnosticCheck(
                 "Sysctl Hardening",
                 "Kernel BPF Restrictions",
@@ -54,7 +69,7 @@ public static class SecurityInspector
         string perfSysctl = Path.Combine(rootPath, "profile", "airootfs", "etc", "sysctl.d", "99-neos-performance.conf");
         if (File.Exists(perfSysctl))
         {
-            string content = File.ReadAllText(perfSysctl);
+            string content = StripComments(File.ReadAllText(perfSysctl));
             report.Checks.Add(new DiagnosticCheck(
                 "Performance Tuning",
                 "ZRAM Swappiness Tuning",
@@ -74,12 +89,18 @@ public static class SecurityInspector
             report.Checks.Add(new DiagnosticCheck("Performance Tuning", "99-neos-performance.conf presence", false, "File missing"));
         }
 
-        // 3. Check Pacman Security
+        // 3. Check Pacman Security (both build profile and installed airootfs when present)
         string pacmanConf = Path.Combine(rootPath, "profile", "pacman.conf");
+        string installedPacmanConf = Path.Combine(rootPath, "profile", "airootfs", "etc", "pacman.conf");
         if (File.Exists(pacmanConf))
         {
-            string content = File.ReadAllText(pacmanConf);
+            string content = StripComments(File.ReadAllText(pacmanConf));
             bool hasSecSig = content.Contains("DatabaseOptional") && !content.Contains("TrustAll");
+            if (File.Exists(installedPacmanConf))
+            {
+                string installedContent = StripComments(File.ReadAllText(installedPacmanConf));
+                hasSecSig = hasSecSig && installedContent.Contains("DatabaseOptional") && !installedContent.Contains("TrustAll");
+            }
             report.Checks.Add(new DiagnosticCheck(
                 "Package Hygiene",
                 "Pacman Signature Enforcement",

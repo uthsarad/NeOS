@@ -19,7 +19,14 @@ note() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 json_escape() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\t'/\\t}"
+    # Strip any remaining ASCII control bytes (0x00-0x1f) so output is always valid RFC 8259 JSON.
+    printf '%s' "$s" | LC_ALL=C tr -d '\000-\037'
 }
 
 LIVE=0
@@ -31,6 +38,10 @@ GRAPHICAL="unknown"
 if have systemctl; then
     if systemctl is-active --quiet graphical.target 2>/dev/null; then
         GRAPHICAL="active"
+    elif systemctl list-jobs 2>/dev/null | grep -q 'graphical.target.*waiting'; then
+        # Offline boots may still have background network-online / time-sync jobs
+        # queued while SDDM and the desktop session are already running cleanly.
+        GRAPHICAL="starting"
     else
         GRAPHICAL="inactive"
         healthy=0
@@ -96,11 +107,21 @@ fi
 
 OS_PRETTY="NeOS"
 if [[ -r /etc/os-release ]]; then
-    # shellcheck disable=SC1091
-    . /etc/os-release
-    OS_PRETTY="${PRETTY_NAME:-NeOS}"
-    if [[ -n "${VERSION_ID:-}" ]]; then
-        OS_PRETTY="${PRETTY_NAME:-NeOS} ${VERSION_ID}"
+    pretty_val=""
+    ver_val=""
+    while IFS='=' read -r k v; do
+        v="${v%\"}"
+        v="${v#\"}"
+        v="${v%\'}"
+        v="${v#\'}"
+        case "$k" in
+            PRETTY_NAME) pretty_val="$v" ;;
+            VERSION_ID)  ver_val="$v" ;;
+        esac
+    done < /etc/os-release
+    OS_PRETTY="${pretty_val:-NeOS}"
+    if [[ -n "$ver_val" && "$OS_PRETTY" != *"$ver_val"* ]]; then
+        OS_PRETTY="${OS_PRETTY} (${ver_val})"
     fi
 fi
 

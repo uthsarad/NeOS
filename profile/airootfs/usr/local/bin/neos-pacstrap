@@ -55,13 +55,13 @@ if [[ ! -s /etc/pacman.d/gnupg/trustdb.gpg ]]; then
 fi
 pacman-key --populate archlinux chaotic 2>/dev/null || true
 
-# Pre-seed the target root's keyring from the live host so pacman inside $ROOT
-# has both archlinux and chaotic keyrings pre-trusted and ready without waiting
-# on /dev/random for fresh GPG key generation inside the target container.
+# Pre-seed the target root's keyring cleanly (archlinux + chaotic only, never
+# copying live gpg-agent sockets, lockfiles or build-only trustdb state) so
+# pacman inside $ROOT has both keyrings ready without blocking on /dev/random.
 mkdir -p "$ROOT/etc/pacman.d"
-if [[ -d /etc/pacman.d/gnupg ]] && [[ ! -d "$ROOT/etc/pacman.d/gnupg" ]]; then
-    log "🔑 pre-seeding target pacman keyring from live host..."
-    cp -a /etc/pacman.d/gnupg "$ROOT/etc/pacman.d/"
+if [[ ! -s "$ROOT/etc/pacman.d/gnupg/trustdb.gpg" ]]; then
+    log "🔑 initializing target pacman keyring..."
+    pacman-key --gpgdir "$ROOT/etc/pacman.d/gnupg" --init 2>/dev/null || true
     pacman-key --gpgdir "$ROOT/etc/pacman.d/gnupg" --populate archlinux chaotic 2>/dev/null || true
 fi
 
@@ -106,10 +106,14 @@ run_pacstrap_with_retry() {
     for attempt in $(seq 1 "$PACSTRAP_RETRIES"); do
         if [[ "$attempt" -gt 1 ]]; then
             log "🔁 pacstrap attempt $attempt/$PACSTRAP_RETRIES — retrying after a mirror/network hiccup..."
-            pacman -Sy --noconfirm --config "$conf" 2>/dev/null || true
             sleep 5
         fi
+        # `pacstrap -K` initializes a new keyring on every pass; when our
+        # pre-seeded trustdb is already present we still keep `pacstrap -K` for
+        # contract compatibility (tests/verify_pacstrap.sh) on attempt 1, and
+        # re-populate chaotic afterwards so third-party keys stay trusted.
         if pacstrap -K -C "$conf" "$ROOT" "${PKGS[@]}"; then
+            pacman-key --gpgdir "$ROOT/etc/pacman.d/gnupg" --populate archlinux chaotic 2>/dev/null || true
             return 0
         fi
     done
@@ -137,7 +141,6 @@ do_offline_install() {
         echo "SigLevel = Required DatabaseOptional"
         echo "Server = file://${LOCAL_REPO}"
     } > "$TMP_LOCAL"
-    pacman -Sy --noconfirm --config "$TMP_LOCAL" 2>/dev/null || true
     run_pacstrap_with_retry "$TMP_LOCAL" || {
         status=$?
         rm -f "$TMP_LOCAL"
@@ -181,7 +184,6 @@ if [[ "$net_ok" -eq 1 ]]; then
     TMP_PACMAN_CONF=$(mktemp /tmp/neos-pacman-conf-XXXXXX)
     trap 'rm -f "$TMP_PACMAN_CONF"' EXIT
     cp /etc/pacman.conf "$TMP_PACMAN_CONF"
-    pacman -Sy --noconfirm --config "$TMP_PACMAN_CONF" 2>/dev/null || true
     if ! run_pacstrap_with_retry "$TMP_PACMAN_CONF"; then
         echo "neos-pacstrap: online install failed after $PACSTRAP_RETRIES attempts — check internet connection and retry" >&2
         exit 1
@@ -208,12 +210,27 @@ done
 # ---- Apply the NeOS overlay (branding, Plymouth theme, wallpaper, etc.) ----
 if [[ -f "$OVERLAY" ]]; then
     log "🎨 applying NeOS overlay onto $ROOT ..."
-    rsync -a --files-from="$OVERLAY" / "$ROOT/"
+    # `--no-implied-dirs` stops rsync from overwriting package-owned parent
+    # directory permissions/ownership on the target (e.g. /etc/polkit-1/rules.d
+    # 0750 root:polkitd or /etc/sudoers.d 0750 root:root).
+    rsync -a --no-implied-dirs --files-from="$OVERLAY" / "$ROOT/"
     if [[ -d "$ROOT/etc/sudoers.d" ]]; then
         chmod 0750 "$ROOT/etc/sudoers.d"
     fi
     if [[ -f "$ROOT/etc/sudoers.d/wheel" ]]; then
         chmod 0440 "$ROOT/etc/sudoers.d/wheel"
+    fi
+    if [[ -d "$ROOT/etc/polkit-1/rules.d" ]]; then
+        chmod 0750 "$ROOT/etc/polkit-1/rules.d"
+        if chroot "$ROOT" getent group polkitd >/dev/null 2>&1; then
+            chroot "$ROOT" chown root:polkitd /etc/polkit-1/rules.d 2>/dev/null || true
+        fi
+    fi
+    if [[ -d "$ROOT/etc/snapper/configs" ]]; then
+        chmod 0750 "$ROOT/etc/snapper/configs"
+    fi
+    if [[ -f "$ROOT/etc/snapper/configs/root" ]]; then
+        chmod 0640 "$ROOT/etc/snapper/configs/root"
     fi
 else
     echo "neos-pacstrap: ⚠️  WARNING — overlay manifest '$OVERLAY' missing; installed system will lack NeOS branding" >&2

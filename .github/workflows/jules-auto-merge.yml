@@ -106,6 +106,9 @@ jobs:
                 exit 1
               fi
               PR_BASE="testing"
+              # Allow GitHub a moment to queue the freshly retargeted PR merge
+              # check runs against `testing` instead of reading stale `main` runs.
+              sleep 15
             else
               echo "PR into main ($PR_AUTHOR, head $PR_HEAD): left for a maintainer."
               exit 0
@@ -168,13 +171,13 @@ jobs:
           for attempt in {1..300}; do
             echo "Waiting for pre-build tests ($attempt/300)."
             CHECKS="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
-            if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "test" and .state == "SUCCESS")' >/dev/null 2>&1; then
-              TEST_PASSED=1
-              break
-            fi
             if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "test" and (.state == "FAILURE" or .state == "ERROR" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED"))' >/dev/null 2>&1; then
               echo "Pre-build tests failed; leaving PR open." >&2
               exit 1
+            fi
+            if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "test" and .state == "SUCCESS") and ([.[] | select(.name == "test") | .state] | all(. == "SUCCESS"))' >/dev/null 2>&1; then
+              TEST_PASSED=1
+              break
             fi
             sleep 15
           done
@@ -182,36 +185,40 @@ jobs:
 
           # Also wait for the ISO `build` check (mkarchiso + QEMU smoke test) so a
           # PR that passes static checks but breaks ISO creation or live boot is
-          # never auto-merged into testing.
-          BUILD_READY=0
-          for attempt in {1..40}; do
-            echo "Waiting for ISO build check registration ($attempt/40)."
-            CHECKS="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
-            if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build")' >/dev/null 2>&1; then
-              BUILD_READY=1
-              break
-            fi
-            sleep 15
-          done
-          if [[ "$BUILD_READY" != 1 ]]; then
-            echo "Required ISO build check did not appear; leaving PR open." >&2
-            exit 1
-          fi
-          BUILD_PASSED=0
-          for attempt in {1..300}; do
-            echo "Waiting for ISO build & boot smoke test ($attempt/300)."
-            CHECKS="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
-            if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build" and .state == "SUCCESS")' >/dev/null 2>&1; then
-              BUILD_PASSED=1
-              break
-            fi
-            if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build" and (.state == "FAILURE" or .state == "ERROR" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED"))' >/dev/null 2>&1; then
-              echo "ISO build check failed; leaving PR open." >&2
+          # never auto-merged into testing. (Fork PRs run only `test` on GitHub
+          # Actions; on manual `workflow_dispatch` for a fork PR `build` may be
+          # skipped, whereas same-repo PRs MUST run and pass `build`.)
+          if [[ "$PR_FROM_FORK" == "false" ]]; then
+            BUILD_READY=0
+            for attempt in {1..40}; do
+              echo "Waiting for ISO build check registration ($attempt/40)."
+              CHECKS="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
+              if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build")' >/dev/null 2>&1; then
+                BUILD_READY=1
+                break
+              fi
+              sleep 15
+            done
+            if [[ "$BUILD_READY" != 1 ]]; then
+              echo "Required ISO build check did not appear; leaving PR open." >&2
               exit 1
             fi
-            sleep 15
-          done
-          [[ "$BUILD_PASSED" == 1 ]] || { echo "Timed out waiting for ISO build check." >&2; exit 1; }
+            BUILD_PASSED=0
+            for attempt in {1..300}; do
+              echo "Waiting for ISO build & boot smoke test ($attempt/300)."
+              CHECKS="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
+              if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build" and (.state == "FAILURE" or .state == "ERROR" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED"))' >/dev/null 2>&1; then
+                echo "ISO build check failed; leaving PR open." >&2
+                exit 1
+              fi
+              if printf '%s' "$CHECKS" | jq -e 'any(.[]; .name == "build" and .state == "SUCCESS") and ([.[] | select(.name == "build") | .state] | all(. == "SUCCESS" or . == "SKIPPED"))' >/dev/null 2>&1; then
+                BUILD_PASSED=1
+                break
+              fi
+              sleep 15
+            done
+            [[ "$BUILD_PASSED" == 1 ]] || { echo "Timed out waiting for ISO build check." >&2; exit 1; }
+          fi
 
           # Pin the reviewed head so a push during validation cannot slip through.
           gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$PR_HEAD_SHA"

@@ -171,6 +171,10 @@ func TestBenchmarkMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("benchmarkMirrors returned unexpected error: %v", err)
 	}
+
+	if err := benchmarkMirrors([]string{failingServer.URL, "http://127.0.0.1:0"}); err == nil {
+		t.Fatal("expected benchmarkMirrors to fail when all mirrors are unreachable or 5xx")
+	}
 }
 
 func TestRunRankMirrors(t *testing.T) {

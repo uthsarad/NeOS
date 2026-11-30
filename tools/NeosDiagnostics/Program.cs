@@ -62,7 +62,9 @@ public class Program
 
         if (Array.Exists(args, a => a == "--json"))
         {
-            string reportPath = Path.Combine(rootDir, "neos-diagnostics-report.json");
+            string reportDir = Path.Combine(rootDir, "reports");
+            Directory.CreateDirectory(reportDir);
+            string reportPath = Path.Combine(reportDir, "neos-diagnostics-report.json");
             string json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(reportPath, json);
             Console.WriteLine($"📄 JSON Report saved to '{reportPath}'.");

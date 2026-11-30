@@ -72,6 +72,52 @@ elif args[:2] == ['pr', 'merge'] and os.environ['STALE']=='1':
  sys.exit(1)
 ''')
             gh.chmod(0o755)
+            if not shutil.which("jq"):
+                # Provide a minimal jq-compatible shim when running on hosts without
+                # jq installed so MergePolicy regression tests still execute cleanly.
+                jq_bin = root / "jq"
+                jq_bin.write_text(r'''#!/usr/bin/env python3
+import json, re, sys
+args = sys.argv[1:]
+raw = "-r" in args
+check_exit = "-e" in args
+expr = [a for a in args if not a.startswith("-")][-1]
+text = sys.stdin.read().strip()
+try:
+    data = json.loads(text) if text else None
+except Exception:
+    sys.exit(4 if check_exit else 0)
+
+if expr.startswith(".") and "any(" not in expr:
+    val = data
+    for part in expr.lstrip(".").split("."):
+        val = val.get(part) if isinstance(val, dict) else None
+    if val is None:
+        print("null")
+    elif isinstance(val, bool):
+        print("true" if val else "false")
+    else:
+        print(val if raw else json.dumps(val))
+    sys.exit(0)
+
+if not isinstance(data, list):
+    sys.exit(1)
+
+m_name = re.search(r'\.name == "([^"]+)"', expr)
+target_name = m_name.group(1) if m_name else ""
+items = [x for x in data if isinstance(x, dict) and x.get("name") == target_name]
+bad_states = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"}
+if "FAILURE" in expr:
+    ok = any(x.get("state") in bad_states for x in items)
+elif '.state == "SUCCESS"' in expr:
+    allowed = {"SUCCESS", "SKIPPED"} if "SKIPPED" in expr else {"SUCCESS"}
+    ok = any(x.get("state") == "SUCCESS" for x in items) and all(x.get("state") in allowed for x in items)
+else:
+    ok = len(items) > 0
+print("true" if ok else "false")
+sys.exit(0 if (not check_exit or ok) else 1)
+''')
+                jq_bin.chmod(0o755)
             env = dict(os.environ, PATH=str(root) + ":" + os.environ["PATH"],
                        CALLS=str(calls), CHECK_STATE=state,
                        BUILD_STATE=state if build_state is None else build_state,

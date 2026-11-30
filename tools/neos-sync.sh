@@ -15,8 +15,12 @@ if [[ -z "$CURRENT_BRANCH" ]]; then
     exit 1
 fi
 
-echo "==> Staging changes..."
-git add -A
+echo "==> Staging tracked changes (pass --all to include untracked files)..."
+if [[ "${2:-}" == "--all" ]]; then
+    git add -A
+else
+    git add -u
+fi
 
 if git diff --staged --quiet; then
     echo "No changes to commit. Working tree is clean."
@@ -57,11 +61,14 @@ if [[ -n "$EXISTING_PR" && "$EXISTING_PR" != "null" ]]; then
     PR_NUM="$EXISTING_PR"
 else
     echo "Creating new PR on $UPSTREAM_REPO ($TARGET_BRANCH)..."
-    PR_URL=$(gh pr create --repo "$UPSTREAM_REPO" \
+    if ! PR_URL=$(gh pr create --repo "$UPSTREAM_REPO" \
         --head "$HEAD_SPEC" \
         --base "$TARGET_BRANCH" \
         --title "$COMMIT_MSG" \
-        --body "Synchronization of NeOS changes." 2>/dev/null || true)
+        --body "Synchronization of NeOS changes."); then
+        echo "Error: Failed to create pull request on $UPSTREAM_REPO ($TARGET_BRANCH)." >&2
+        exit 1
+    fi
     echo "Created PR: $PR_URL"
     PR_NUM=$(echo "$PR_URL" | grep -oE '[0-9]+$' || true)
 fi
