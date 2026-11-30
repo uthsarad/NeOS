@@ -84,10 +84,73 @@ parse_file() {
     local file="$1" line key value
     [[ -f "$file" ]] || return 1
     AI_SOURCE="$file"
+    if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then
+        local parsed_tsv
+        if parsed_tsv="$(python3 - "$file" <<'PYPARSE'
+import sys
+import yaml
+
+path = sys.argv[1]
+text = open(path, encoding="utf-8", errors="replace").read()
+try:
+    data = yaml.safe_load(text)
+except Exception:
+    data = None
+
+if not isinstance(data, dict):
+    sys.exit(2)
+
+# Unwrap optional top-level autoinstall: / identity: blocks while letting
+# direct top-level keys take precedence.
+merged = {}
+for section in ("autoinstall", "identity"):
+    sub = data.get(section)
+    if isinstance(sub, dict):
+        for k, v in sub.items():
+            if not isinstance(v, (dict, list)):
+                merged[str(k)] = v
+for k, v in data.items():
+    if not isinstance(v, (dict, list)):
+        merged[str(k)] = v
+
+for k, v in merged.items():
+    if v is None:
+        val = ""
+    elif isinstance(v, bool):
+        val = "true" if v else "false"
+    else:
+        val = str(v).replace("\n", " ").replace("\r", " ").replace("\t", " ")
+    print(f"{k}\t{val}")
+PYPARSE
+        )"; then
+            while IFS=$'\t' read -r key value; do
+                [[ -z "$key" ]] && continue
+                case "${key,,}" in
+                    hostname) AI_HOSTNAME="$value" ;;
+                    username|login|loginname) AI_USERNAME="$value" ;;
+                    fullname|full_name|name) AI_FULLNAME="$value" ;;
+                    password) AI_PASSWORD="$value" ;;
+                    hashed_password|password_hash) AI_HASHED_PASSWORD="$value" ;;
+                    locale) AI_LOCALE="$value" ;;
+                    keyboard|keymap) AI_KEYBOARD="$value" ;;
+                    timezone) AI_TIMEZONE="$value" ;;
+                    disk|target_disk|device) AI_DISK="$value" ;;
+                    erase|wipe|erase_disk)
+                        if truthy "$value"; then AI_ERASE=1; else AI_ERASE=0; fi
+                        ;;
+                    reboot)
+                        if truthy "$value"; then AI_REBOOT=1; else AI_REBOOT=0; fi
+                        ;;
+                esac
+            done <<< "$parsed_tsv"
+            return 0
+        fi
+    fi
+
+    # Fallback key=value / simple YAML parser (handles comments outside quotes).
     while IFS= read -r line || [[ -n "$line" ]]; do
-        line="${line%%#*}"
         line="$(trim "$line")"
-        [[ -z "$line" ]] && continue
+        [[ -z "$line" || "$line" == \#* ]] && continue
         if [[ "$line" == *:* ]]; then
             key="$(trim "${line%%:*}")"
             value="$(trim "${line#*:}")"
@@ -96,6 +159,9 @@ parse_file() {
             value="$(trim "${line#*=}")"
         else
             continue
+        fi
+        if [[ "$value" != \"* && "$value" != \'* ]]; then
+            value="$(trim "${value%%#*}")"
         fi
         value="$(unquote "$value")"
         case "${key,,}" in
@@ -362,8 +428,9 @@ generate_calamares_config() {
     AI_KEYBOARD="${AI_KEYBOARD:-}" \
     AI_LOCALE="${AI_LOCALE:-}" \
     AI_TIMEZONE="${AI_TIMEZONE:-}" \
+    AI_ERASE_FLAG="${AI_ERASE:-0}" \
     AI_EFFECTIVE_HASH="$effective_hash" \
-    python3 - <<'PYAML'
+    python3 -B - <<'PYAML'
 import os
 from pathlib import Path
 import yaml
@@ -375,18 +442,45 @@ hostname = os.environ["AI_HOSTNAME"]
 keyboard = os.environ["AI_KEYBOARD"]
 locale_val = os.environ["AI_LOCALE"]
 timezone = os.environ["AI_TIMEZONE"]
+erase_flag = os.environ.get("AI_ERASE_FLAG", "0") == "1"
 password_hash = os.environ["AI_EFFECTIVE_HASH"]
+
+# When username + password_hash are both supplied via autoinstall.yaml, remove
+# the interactive `users` UI page from `show:` so the user is not forced to type
+# a dummy password that shellprocess@cleanup would later overwrite. Instead,
+# configure the headless `users` exec job directly with the pre-computed crypt
+# hash (`user.password` + `user.has_password_hash: true`) and preserve
+# `usermod -p` in shellprocess.conf as belt-and-suspenders across Calamares builds.
+settings_path = dest / "settings.conf"
+if settings_path.is_file() and username and password_hash:
+    settings_cfg = yaml.safe_load(settings_path.read_text()) or {}
+    for phase in settings_cfg.get("sequence", []):
+        if isinstance(phase, dict) and isinstance(phase.get("show"), list):
+            phase["show"] = [step for step in phase["show"] if step != "users"]
+    settings_path.write_text("---\n" + yaml.safe_dump(settings_cfg, sort_keys=False))
+
+part_path = dest / "modules/partition.conf"
+if part_path.is_file():
+    part_cfg = yaml.safe_load(part_path.read_text()) or {}
+    part_cfg["initialPartitioningChoice"] = "erase" if erase_flag else "manual"
+    part_path.write_text("---\n" + yaml.safe_dump(part_cfg, sort_keys=False))
 
 users_path = dest / "modules/users.conf"
 if users_path.is_file():
     users_cfg = yaml.safe_load(users_path.read_text()) or {}
     presets = {}
     if fullname:
-        presets["fullName"] = {"value": fullname, "editable": False}
+        presets["fullName"] = {"value": fullname, "editable": not bool(password_hash)}
     if username:
-        presets["loginName"] = {"value": username, "editable": False}
+        presets["loginName"] = {"value": username, "editable": not bool(password_hash)}
     if presets:
         users_cfg["presets"] = presets
+    if username and password_hash:
+        user_section = users_cfg.setdefault("user", {})
+        user_section["login"] = username
+        user_section["fullName"] = fullname or username
+        user_section["password"] = password_hash
+        user_section["has_password_hash"] = True
     if hostname:
         users_cfg.setdefault("hostname", {})["template"] = hostname
     users_path.write_text("---\n" + yaml.safe_dump(users_cfg, sort_keys=False))
@@ -524,7 +618,9 @@ cmd_apply() {
         return 1
     fi
 
-    if [[ "$(mode_of)" == "NONE" ]]; then
+    local mode
+    mode="$(mode_of)"
+    if [[ "$mode" == "NONE" ]]; then
         echo "neos-autoinstall: config present but empty"
         return 0
     fi
@@ -538,7 +634,13 @@ cmd_apply() {
     cfg="${XDG_RUNTIME_DIR:-/tmp}/neos-calamares-autoinstall"
     rm -rf "$cfg"
     generate_calamares_config "$cfg"
-    echo "neos-autoinstall: launching installer (MODE=$(mode_of)) from $AI_SOURCE"
+
+    if [[ "$mode" == "PREFILL" ]]; then
+        echo "neos-autoinstall: pre-filled config staged at $cfg (MODE=PREFILL; waiting for user launch)"
+        return 0
+    fi
+
+    echo "neos-autoinstall: launching installer (MODE=$mode) from $AI_SOURCE"
     launch_installer "$cfg"
 }
 

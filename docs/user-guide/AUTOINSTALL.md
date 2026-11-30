@@ -41,15 +41,18 @@ reboot: true
 ```
 
 `password` must be 6+ characters from `[A-Za-z0-9._@%+=!-]` (no spaces or
-shell metacharacters — it is applied with `chpasswd` in the target). A
-pre-hashed shadow password can be supplied instead as `hashed_password`
-(preferred for automation: it never appears in plaintext; it must be crypt
-alphabet only, `[A-Za-z0-9./$=]`).
+shell metacharacters — it is hashed locally with `openssl passwd -6` so
+cleartext passwords never touch temporary files or logs, then applied to the
+target account). A pre-hashed shadow password can be supplied instead as
+`hashed_password` (preferred for automation: it never appears in plaintext; it
+must be crypt alphabet only, `[A-Za-z0-9./$=]`).
 
-`locale`, `keyboard` and `timezone` are accepted and reported by `parse`, but
-only `keyboard` is currently applied to the installer — locale and timezone
-are picked on the installer's locale page. `disk` is accepted and reported
-but not acted on: the target disk is always chosen in the partition page.
+`locale`, `keyboard`, `timezone` and `erase` are applied directly to the
+generated Calamares module configs (`locale.conf`, `keyboard.conf`,
+`partition.conf`). When both `username` and a password/hash are supplied, the
+interactive `users` prompt is skipped so you do not have to re-type the
+password. `disk` is accepted and reported by `parse` for inspection, while the
+target disk is always confirmed interactively on the partition page.
 
 ## What happens on boot
 

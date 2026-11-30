@@ -48,6 +48,16 @@ DEVICE="$(findmnt -nvo SOURCE /.snapshots 2>/dev/null || true)"
 [[ -n "$DEVICE" ]] || die "/.snapshots is not mounted; is this a NeOS Btrfs install?"
 [[ "$(findmnt -no FSTYPE /.snapshots)" == "btrfs" ]] || die "/.snapshots is not on Btrfs"
 
+# Refuse if /boot is mounted from a separate non-root filesystem: swapping only
+# the @ subvolume would leave a newer vmlinuz-linux-lts on /boot paired with an
+# older /usr/lib/modules/<kver> inside the restored @, rendering the system
+# unbootable. (Standard NeOS installs mount only the ESP at /boot/efi, keeping
+# /boot inside @ so kernel and modules roll back atomically.)
+BOOT_SRC="$(findmnt -nvo SOURCE /boot 2>/dev/null || true)"
+if [[ -n "$BOOT_SRC" && "$BOOT_SRC" != "$DEVICE" ]]; then
+    die "/boot is on a separate partition ($BOOT_SRC); rolling back @ alone would mismatch kernel and modules"
+fi
+
 TOP="$(mktemp -d /run/neos-rollback.XXXXXX)"
 cleanup() {
     if mountpoint -q "$TOP"; then umount "$TOP" || true; fi
@@ -64,11 +74,14 @@ btrfs subvolume show -- "$SOURCE" >/dev/null 2>&1 || die "$SOURCE is not a Btrfs
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 SAVED="$ROOT_SUBVOL.pre-rollback-$STAMP"
+if [[ -e "$TOP/$SAVED" ]]; then
+    SAVED="${SAVED}-$$"
+fi
 
 # Renaming a mounted subvolume is safe: the running system keeps it by ID.
-mv -- "$TOP/$ROOT_SUBVOL" "$TOP/$SAVED"
+mv -T -- "$TOP/$ROOT_SUBVOL" "$TOP/$SAVED"
 if ! btrfs subvolume snapshot -- "$SOURCE" "$TOP/$ROOT_SUBVOL" >/dev/null; then
-    mv -- "$TOP/$SAVED" "$TOP/$ROOT_SUBVOL"
+    mv -T -- "$TOP/$SAVED" "$TOP/$ROOT_SUBVOL"
     die "could not create the new root from snapshot $SNAP_ID; nothing was changed"
 fi
 
@@ -78,7 +91,7 @@ Snapshot $SNAP_ID is now the system root. Reboot to start it.
 
 The previous root was kept as the subvolume '$SAVED'. Once the restored
 system works, it can be removed to free space:
-  sudo mount -o subvolid=5 $DEVICE /mnt
-  sudo btrfs subvolume delete -R /mnt/$SAVED
+  sudo mount -o subvolid=5 "$DEVICE" /mnt
+  sudo btrfs subvolume delete -R "/mnt/$SAVED"
   sudo umount /mnt
 EOF

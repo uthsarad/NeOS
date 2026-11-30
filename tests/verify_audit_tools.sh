@@ -10,4 +10,4 @@ if ! python3 -c "import yaml" >/dev/null 2>&1; then
     echo "[WARN] PyYAML not installed — skipping audit_tools.py (install python-yaml / python3-yaml)."
     exit 0
 fi
-python3 tests/audit_tools.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B tests/audit_tools.py

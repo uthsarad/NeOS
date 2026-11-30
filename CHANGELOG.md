@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Offline ISO installation now embeds detached PGP signatures extracted from verified sync databases into `neos.db.tar.zst` so `SigLevel = Required` in `neos-pacstrap` succeeds without internet, and `gen-install-repo.sh` fails fast instead of silently emitting partial repositories.
+- Installed systems now enable `iwd`, `systemd-resolved`, `systemd-timesyncd`, `neos-accessibility`, `pcscd.socket`, `systemd-userdbd.socket`, and Hyper-V/VMware guest units in Calamares `services-systemd.conf` (matching the live ISO units excluded from `neos-overlay.txt`), and preserve `/etc/polkit-1/rules.d` (`0750 root:polkitd`) and `/etc/snapper/configs` (`0750`) permissions during `rsync`.
+- Offline live boots no longer block `pacman-init.service`, `multi-user.target`, and `graphical.target` behind `systemd-time-wait-sync.service`.
+- Assisted install (`neos-autoinstall`) now parses YAML via PyYAML without stripping `#` inside quoted strings, applies `erase` to `partition.conf`, skips the redundant interactive `users` password prompt when credentials are supplied, stages `PREFILL` configs without auto-launching Calamares, and coordinates lock-safe handoff with `neos-welcome-app`.
+- Hardened CI workflows: pinned `frs.sourceforge.net` SSH host keys in `.github/sourceforge_known_hosts`, gated `--privileged` ISO build containers away from untrusted fork PRs, enabled `edited` PR checks on base-branch retargeting, hardened `jules-auto-merge.yml` check aggregation, and repaired `@mention`/backtick neutralization in `summary.yml`.
+- Resolved runtime edge cases across `neos-vm-graphics` (clean bare-metal migration), `neos-operations-hub` (DrKonqi configuration, live `sudo -n` privilege path, strict mode), `neos-rollback` (separate `/boot` guard and atomic `mv -T`), `neos-display-sync` (X11-only Qt scaling and udev coproc EOF handling), `neos-driver-manager`, `neos-doctor --json`, `cups-browsed` drop-in, and polyglot tools (`neosctl`, `neos-profile-audit`, `NeosDiagnostics`, `neos_tasks.rb`, `neos-sync.sh`).
+
 ### Added
 - Go regression coverage for `neosctl` mirror parsing and concurrent mirror benchmarking.
 - Calamares module configuration integrity checks in the Rust profile auditor.

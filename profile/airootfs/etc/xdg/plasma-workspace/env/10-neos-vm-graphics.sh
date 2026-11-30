@@ -11,25 +11,20 @@
 # routing input. Forcing Mesa's llvmpipe software renderer and the software Qt
 # Quick backend lets KWin and plasmashell come up so the desktop actually works.
 # Bare metal is left untouched on hardware OpenGL.
-if systemd-detect-virt -q 2>/dev/null; then
+if systemd-detect-virt --vm -q 2>/dev/null && [ "${LIBGL_ALWAYS_SOFTWARE:-1}" != "0" ]; then
     # Software OpenGL + software Qt Quick for anything that still uses GL/QML.
     export LIBGL_ALWAYS_SOFTWARE=1
     export QT_QUICK_BACKEND=software
 
-    # Belt-and-suspenders, and the real fix for VMware: forcing llvmpipe is not
-    # enough when the guest has no usable GLX at all — KWin's GL compositor
-    # crashes before it starts, leaving a black desktop with an unmanaged
-    # window whose buttons don't respond. Disable KWin compositing so it runs
-    # as a plain, GL-free window manager: windows are managed and clickable,
-    # and plasmashell still paints the panel/wallpaper via the software Qt Quick
-    # backend. Written per-user before KWin reads it; only in VMs, so bare metal
-    # keeps full hardware compositing.
-    kwinrc="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc"
-    kwinrc_dir="$(dirname "$kwinrc")"
-    if [ -L "$kwinrc" ] || [ -L "$kwinrc_dir" ]; then
-        echo "Security error: $kwinrc or parent directory is a symlink. Aborting." >&2
-    else
-        if ! grep -q '^\[Compositing\]' "$kwinrc" 2>/dev/null; then
+    # Belt-and-suspenders for X11 sessions in VMs without usable GLX: disable
+    # KWin compositing only when running X11 (Wayland KWin requires compositing)
+    # and mark the block so bare-metal migration can distinguish it.
+    if [ "${XDG_SESSION_TYPE:-}" = "x11" ]; then
+        kwinrc="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc"
+        kwinrc_dir="$(dirname "$kwinrc")"
+        if [ -L "$kwinrc" ] || [ -L "$kwinrc_dir" ]; then
+            echo "Security error: $kwinrc or parent directory is a symlink. Aborting." >&2
+        elif ! grep -q '^\[Compositing\]' "$kwinrc" 2>/dev/null; then
             mkdir -p "$kwinrc_dir"
             printf '\n[Compositing]\nEnabled=false\n' >> "$kwinrc"
         fi

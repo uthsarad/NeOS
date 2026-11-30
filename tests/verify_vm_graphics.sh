@@ -15,7 +15,6 @@ import tempfile
 script = Path("profile/airootfs/usr/local/bin/neos-vm-graphics").resolve()
 unit = configparser.ConfigParser(interpolation=None)
 unit.read("profile/airootfs/etc/systemd/system/neos-vm-graphics.service")
-assert unit["Unit"]["ConditionVirtualization"] == "vm"
 assert {"systemd-udevd.service", "systemd-modules-load.service"} <= set(unit["Unit"]["After"].split())
 assert {"display-manager.service", "sddm.service"} <= set(unit["Unit"]["Before"].split())
 assert "/run/udev" in unit["Service"]["ReadWritePaths"].split()
@@ -119,6 +118,15 @@ if sys.argv[1:] == ["settle", "--timeout=5"]:
         assert (root / "etc/environment").read_text() == "LANG=C.UTF-8\n"
         assert not rule(root).exists() and not calls(root)
         print(f"[PASS] {kind}: no configuration changes or udev commands")
+
+    # VM -> bare-metal migration must clean up the managed VM block while keeping user keys.
+    root, _, environment = fixture("vm-to-bare-metal")
+    run(environment)
+    assert "LIBGL_ALWAYS_SOFTWARE=1" in (root / "etc/environment").read_text()
+    environment["TEST_VM_KIND"] = "bare-metal"
+    run(environment)
+    assert (root / "etc/environment").read_text() == "LANG=C.UTF-8\n"
+    print("[PASS] bare-metal boot cleans up auto-added VM software-rendering block")
 
     for mode in ("late-drm", "late-driver", "busy"):
         root, _, environment = fixture(mode, mode=mode)

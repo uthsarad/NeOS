@@ -53,11 +53,21 @@ while IFS= read -r line; do
     if [[ -z "$line" ]]; then continue; fi
     
     if [[ "$line" =~ ^[0-9a-f] ]]; then
-        printf "  - \e[1m%s\e[0m\n" "$line"
+        GPU_DESC="${line#*[0-9a-f].[0-7] }"
+        printf "  - \e[1m%s\e[0m\n" "$GPU_DESC"
+        GPU_REST="${GPU_BLOCKS#*"$line"}"
+        GPU_BLOCK="${GPU_REST%%$'\n'[0-9a-f]*}"
+        GPU_DRV=""
+        if [[ "$GPU_BLOCK" == *"Kernel driver in use: "* ]]; then
+            GPU_DRV="${GPU_BLOCK#*Kernel driver in use: }"
+            GPU_DRV="${GPU_DRV%%$'\n'*}"
+        fi
         
         # Check for drivers
         if [[ "$line" =~ "NVIDIA" ]]; then
-            if pacman -Qs nvidia &>/dev/null; then
+            if [[ -n "$GPU_DRV" ]]; then
+                echo -e "    \e[32m✅ Kernel driver in use:\e[0m $GPU_DRV"
+            elif pacman -Qs nvidia &>/dev/null; then
                 echo -e "    \e[32m✅ NVIDIA proprietary drivers are installed.\e[0m"
                 if ! is_loaded "nvidia" && (( EUID == 0 )); then
                     echo "    🚀 Loading modules..."
@@ -67,11 +77,23 @@ while IFS= read -r line; do
                 echo -e "    \e[33m💡 Suggestion:\e[0m Install 'nvidia-open-lts' (prebuilt for the NeOS LTS kernel) for maximum performance."
             fi
         elif [[ "$line" =~ "Intel" ]]; then
-            echo -e "    \e[34m🔵 Intel drivers are active.\e[0m"
-            if ! is_loaded "i915" && (( EUID == 0 )); then modprobe -- i915 || true; fi
+            if [[ -n "$GPU_DRV" ]]; then
+                echo -e "    \e[34m🔵 Intel driver active:\e[0m $GPU_DRV"
+            else
+                if (( EUID == 0 )) && ! grep -qw nomodeset /proc/cmdline 2>/dev/null; then
+                    is_loaded "xe" || is_loaded "i915" || modprobe -- i915 || modprobe -- xe || true
+                fi
+                echo -e "    \e[33m⚠️  Intel GPU detected without an active KMS driver (Safe Graphics / nomodeset or firmware unbound).\e[0m"
+            fi
         elif [[ "$line" =~ "AMD" ]] || [[ "$line" =~ "ATI" ]]; then
-            echo -e "    \e[31m🔴 AMD/ATI drivers are active.\e[0m"
-            if ! is_loaded "amdgpu" && (( EUID == 0 )); then modprobe -- amdgpu || true; fi
+            if [[ -n "$GPU_DRV" ]]; then
+                echo -e "    \e[31m🔴 AMD/ATI driver active:\e[0m $GPU_DRV"
+            else
+                if (( EUID == 0 )) && ! grep -qw nomodeset /proc/cmdline 2>/dev/null; then
+                    is_loaded "amdgpu" || is_loaded "radeon" || modprobe -- amdgpu || modprobe -- radeon || true
+                fi
+                echo -e "    \e[33m⚠️  AMD/ATI GPU detected without an active KMS driver (Safe Graphics / nomodeset or firmware unbound).\e[0m"
+            fi
         fi
     fi
 done <<< "$GPU_BLOCKS"
@@ -97,7 +119,7 @@ while IFS= read -r line; do
     if [[ -z "$line" ]]; then continue; fi
     
     if [[ "$line" =~ ^[0-9a-f] ]]; then
-        DEVICE_DESC="${line#*:[0-9a-f][0-9a-f] }"
+        DEVICE_DESC="${line#*[0-9a-f].[0-7] }"
         printf "  - \e[1m%s\e[0m\n" "$DEVICE_DESC"
         
         # Check if driver is in use using native bash string manipulation to avoid fork/exec overhead
@@ -117,8 +139,8 @@ while IFS= read -r line; do
                 if [[ "$DEVICE_DESC" =~ $chip ]]; then
                     PKG_NAME="${DRIVER_MAP[$chip]}"
                     if [[ "$PKG_NAME" == *"(AUR)"* ]]; then
-                        echo -e "    \e[36m💡 Suggestion:\e[0m This chip often needs an AUR package: \e[1m${PKG_NAME% (AUR)}\e[0m"
-                        echo -e "    \e[33m🔧 Action:\e[0m Once internet is available, use an AUR helper to install it."
+                        echo -e "    \e[36m💡 Suggestion:\e[0m This chip may need the Chaotic-AUR / AUR DKMS package: \e[1m${PKG_NAME% (AUR)}\e[0m"
+                        echo -e "    \e[33m🔧 Action:\e[0m Once internet is available, try 'sudo pacman -S ${PKG_NAME% (AUR)}' (via Chaotic-AUR) or build from AUR."
                     else
                         echo -e "    \e[36m💡 Recommended Package:\e[0m \e[1m$PKG_NAME\e[0m"
                         echo -e "    \e[33m🔧 Action:\e[0m run 'sudo pacman -S $PKG_NAME'"

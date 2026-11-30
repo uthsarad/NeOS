@@ -32,8 +32,26 @@ RULE_FILE="$RULE_DIR/70-neos-vm-seat.rules"
 
 log() { printf 'neos-vm-graphics: %s\n' "$*"; }
 
+cleanup_managed_vm_env() {
+    [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" && ! -L "$ROOT/etc" ]] || return 0
+    if grep -q '# NeOS: VM detected — force software OpenGL' "$ENV_FILE" 2>/dev/null; then
+        local env_tmp
+        env_tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+        awk '
+            /^# NeOS: VM detected — force software OpenGL/ { skip=1; next }
+            skip && /^# Remove / { next }
+            skip && /^LIBGL_ALWAYS_SOFTWARE=1$/ { skip=0; next }
+            { skip=0; print }
+        ' "$ENV_FILE" > "$env_tmp"
+        chmod --reference="$ENV_FILE" -- "$env_tmp" 2>/dev/null || chmod 0644 "$env_tmp"
+        chown --reference="$ENV_FILE" -- "$env_tmp" 2>/dev/null || true
+        mv -f -- "$env_tmp" "$ENV_FILE"
+    fi
+}
+
 if "$DETECT_VIRT" --container -q 2>/dev/null || ! "$DETECT_VIRT" --vm -q 2>/dev/null; then
-    exit 0   # bare metal and containers: keep their graphics configuration
+    cleanup_managed_vm_env
+    exit 0   # bare metal and containers: keep hardware graphics configuration
 fi
 
 if [[ -L "$ENV_FILE" || -L "$ROOT/etc" ]]; then
@@ -43,7 +61,7 @@ fi
 if ! grep -q '^LIBGL_ALWAYS_SOFTWARE=' "$ENV_FILE" 2>/dev/null; then
     {
         echo "# NeOS: VM detected — force software OpenGL so Plasma renders."
-        echo "# Remove these two lines if you enable real 3D acceleration in the VM."
+        echo "# Remove this block or set LIBGL_ALWAYS_SOFTWARE=0 if you enable real 3D acceleration in the VM."
         echo "LIBGL_ALWAYS_SOFTWARE=1"
     } >> "$ENV_FILE"
 fi

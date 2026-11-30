@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'fileutils'
+require 'open3'
 require 'set'
 
 module Neos
@@ -39,10 +40,12 @@ module Neos
             next
           end
           print "  • Running #{name}... "
-          if system('bash', script, out: File::NULL, err: File::NULL)
+          output, status = Open3.capture2e('bash', script)
+          if status.success?
             puts "\e[1;32mPASSED\e[0m"
           else
             puts "\e[1;31mFAILED\e[0m"
+            $stderr.puts(output) unless output.strip.empty?
             failed << name
           end
         end
@@ -66,7 +69,11 @@ if __FILE__ == $PROGRAM_NAME
     Neos::Tasks.generate_manifests(ARGV[1] || '.')
   when 'test'
     Neos::Tasks.run_tests(ARGV[1] || '.')
-  else
+  when '-h', '--help', 'help', nil
     puts "Usage: ruby tools/neos_tasks.rb [audit|manifest|test]\n  (audit verifies the canonical Rust auditor in tools/neos-profile-audit)"
+  else
+    warn "Unknown command: #{ARGV[0]}"
+    warn "Usage: ruby tools/neos_tasks.rb [audit|manifest|test]\n  (audit verifies the canonical Rust auditor in tools/neos-profile-audit)"
+    exit 1
   end
 end

@@ -28,7 +28,13 @@ const REQUIRED_PACKAGES: [&str; 6] = [
 ];
 
 fn main() -> ExitCode {
-    let root = parse_root_arg();
+    let root = match parse_root_arg(env::args().skip(1)) {
+        Ok(path) => path,
+        Err(err) => {
+            eprintln!("[FAIL] NeOS profile audit argument error: {err}");
+            return ExitCode::from(2);
+        }
+    };
 
     match run_audit(&root) {
         Ok(summary) => {
@@ -43,25 +49,43 @@ fn main() -> ExitCode {
     }
 }
 
-fn parse_root_arg() -> PathBuf {
-    let mut args = env::args().skip(1);
+fn parse_root_arg<I>(mut args: I) -> Result<PathBuf, String>
+where
+    I: Iterator<Item = String>,
+{
     let mut root = PathBuf::from(".");
 
     while let Some(arg) = args.next() {
-        if arg == "--root" {
-            if let Some(value) = args.next() {
+        match arg.as_str() {
+            "--root" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--root requires a directory path".to_string())?;
+                if value.trim().is_empty() {
+                    return Err("--root path must not be empty".to_string());
+                }
                 root = PathBuf::from(value);
+            }
+            "-h" | "--help" => {
+                println!("Usage: neos-profile-audit [--root <profile-dir>]");
+                std::process::exit(0);
+            }
+            other => {
+                return Err(format!(
+                    "unknown argument '{other}' (expected: --root <profile-dir>)"
+                ));
             }
         }
     }
 
-    root
+    Ok(root)
 }
 
 fn run_audit(root: &Path) -> Result<String, String> {
     assert_required_files(root)?;
     assert_mirrorlists_have_servers(root)?;
     assert_profiledef_properties(root)?;
+    assert_file_permissions_targets(root)?;
     assert_calamares_module_configs(root)?;
 
     let mut parsed_files: Vec<(String, HashSet<String>)> = Vec::new();
@@ -75,6 +99,77 @@ fn run_audit(root: &Path) -> Result<String, String> {
     assert_arch_specific_expectations(&parsed_files)?;
 
     Ok(build_summary(&parsed_files))
+}
+
+/// Ensures every path listed in `file_permissions=(...)` in `profiledef.sh` has
+/// a valid `uid:gid:mode` spec and actually exists inside `airootfs/` (unless
+/// it is `/root` or generated at chroot runtime). Missing paths abort `mkarchiso`.
+fn assert_file_permissions_targets(root: &Path) -> Result<(), String> {
+    let path = root.join("profiledef.sh");
+    let content = fs::read_to_string(&path)
+        .map_err(|err| format!("unable to read {}: {err}", path.display()))?;
+    let airootfs = root.join("airootfs");
+
+    let mut in_perms = false;
+    for (lineno, raw_line) in content.lines().enumerate() {
+        let trimmed = strip_inline_comment(raw_line).trim();
+        if !in_perms {
+            if trimmed.starts_with("file_permissions=(") {
+                in_perms = !trimmed.contains(')');
+            }
+            continue;
+        }
+        if trimmed.starts_with(')') {
+            break;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        // Expect `["/path"]="uid:gid:mode"`
+        let Some(rest) = trimmed.strip_prefix("[\"") else {
+            continue;
+        };
+        let Some((rel_target, spec_part)) = rest.split_once("\"]=") else {
+            return Err(format!(
+                "{}:{} malformed file_permissions entry: {trimmed}",
+                path.display(),
+                lineno + 1
+            ));
+        };
+        if !rel_target.starts_with('/') || rel_target.contains("..") {
+            return Err(format!(
+                "{}:{} unsafe file_permissions target '{rel_target}'",
+                path.display(),
+                lineno + 1
+            ));
+        }
+        let spec = spec_part.trim().trim_matches('"');
+        let parts: Vec<&str> = spec.split(':').collect();
+        if parts.len() != 3
+            || parts[0].parse::<u32>().is_err()
+            || parts[1].parse::<u32>().is_err()
+            || u32::from_str_radix(parts[2], 8).is_err()
+        {
+            return Err(format!(
+                "{}:{} invalid uid:gid:mode '{spec}' for '{rel_target}'",
+                path.display(),
+                lineno + 1
+            ));
+        }
+        if airootfs.is_dir() && rel_target != "/root" {
+            let expected = airootfs.join(rel_target.trim_start_matches('/'));
+            if !expected.exists() && expected.symlink_metadata().is_err() {
+                return Err(format!(
+                    "{}:{} file_permissions target '{}' does not exist at {}",
+                    path.display(),
+                    lineno + 1,
+                    rel_target,
+                    expected.display()
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Ensures every local Calamares module configuration named by settings.conf is
@@ -237,8 +332,14 @@ fn assert_profiledef_properties(root: &Path) -> Result<(), String> {
 fn strip_inline_comment(line: &str) -> &str {
     let mut in_single = false;
     let mut in_double = false;
+    let mut escaped = false;
     for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
         match ch {
+            '\\' if in_double => escaped = true,
             '\'' if !in_double => in_single = !in_single,
             '"' if !in_single => in_double = !in_double,
             '#' if !in_single && !in_double => return &line[..idx],
@@ -281,9 +382,17 @@ fn assert_mirrorlists_have_servers(root: &Path) -> Result<(), String> {
             > 0
         {
             let trimmed = raw_line.trim();
-            if !trimmed.is_empty() && !trimmed.starts_with('#') && trimmed.starts_with("Server") {
-                has_server = true;
-                break; // Early exit once we find an active server entry
+            if !trimmed.is_empty() && !trimmed.starts_with('#') {
+                if let Some(rest) = trimmed.strip_prefix("Server") {
+                    let after_key = rest.trim_start();
+                    if let Some(url_part) = after_key.strip_prefix('=') {
+                        let url = url_part.trim();
+                        if url.starts_with("https://") || url.starts_with("http://") {
+                            has_server = true;
+                            break; // Early exit once we find a valid active server entry
+                        }
+                    }
+                }
             }
             raw_line.clear();
         }

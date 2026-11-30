@@ -47,10 +47,12 @@ jobs:
           fi
           # Neutralize @mentions and markdown/raw links before posting as github-actions[bot].
           # The wrapping backticks are written as \x60 so ShellCheck does not read them as
-          # command substitution (SC2016); the link class starts with ] so the bracket
-          # expression actually closes where intended.
-          SAFE_SUMMARY="$(printf '%s' "$RESPONSE" | sed -E \
-            -e 's/@([A-Za-z0-9_.-])/\x60@\1\x60/g' \
-            -e 's#https?://[^][ )>]+#[link removed]#g')"
-          BODY="$(printf '> *Automated summary of user-submitted issue:*\n\n%s\n' "$SAFE_SUMMARY")"
+          # command substitution (SC2016). Strip existing backticks first so a prompt-injected
+          # backtick cannot pair with our wrapper to un-escape a following @mention, and
+          # match the full username (+ quantifier) rather than splitting after the first char.
+          SAFE_SUMMARY="$(printf '%s' "$RESPONSE" | tr -d '`\r' | tr '\n' ' ' | sed -E \
+            -e 's/@([A-Za-z0-9_.-]+)/\x60@\1\x60/g' \
+            -e 's#(https?://|mailto:|//)[^][ )>]+#[link removed]#g' \
+            -e 's/<[^>]*>//g')"
+          BODY="$(printf '> *Automated summary of user-submitted issue:*\n>\n> %s\n' "$SAFE_SUMMARY")"
           gh issue comment "$ISSUE_NUMBER" --body "$BODY"

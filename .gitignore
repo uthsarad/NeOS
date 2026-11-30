@@ -97,5 +97,7 @@ tests/*.log
 # tool locally if you want a graph; keep its output out of the repository.
 graphify-out/
 
-# Machine-specific audit output
+# Machine-specific audit and diagnostic output
 reports/audit-*/
+reports/neos-diagnostics-report.json
+neos-diagnostics-report.json

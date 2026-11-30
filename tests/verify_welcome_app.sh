@@ -13,7 +13,7 @@ if [[ ! -f "$WELCOME_APP" ]]; then
     exit 1
 fi
 
-python3 -m py_compile "$WELCOME_APP"
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), filename=sys.argv[1])' "$WELCOME_APP"
 echo "  [PASS] neos-welcome-app passes Python compilation"
 
 # 2. Dual-mode support (Live ISO vs Installed System)
@@ -56,7 +56,7 @@ fi
 echo "All Welcome App & First-Boot Onboarding checks passed!"
 
 if python3 -c 'import PyQt6.QtWidgets' >/dev/null 2>&1; then
-    python3 tests/welcome_installer_runtime.py
+    PYTHONDONTWRITEBYTECODE=1 python3 -B tests/welcome_installer_runtime.py
 elif [[ "${REQUIRE_TOOLS:-0}" == 1 ]]; then
     echo '[FAIL] PyQt6 is required for installer lifecycle checks'; exit 1
 else

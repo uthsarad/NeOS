@@ -55,7 +55,8 @@ def render():
             edge.line((6, 0, 6, 7), fill='#b89a61', width=2)
         tile.save(ISO / f'selected_{direction}.png')
     for font in ('dejavu_14.pf2', 'dejavu_16.pf2'):
-        shutil.copy2(ROOT / 'profile/grub/themes/starfield' / font, ISO / font)
+        if not (ISO / font).is_file() and (INSTALLED / font).is_file():
+            shutil.copy2(INSTALLED / font, ISO / font)
     INSTALLED.mkdir(parents=True, exist_ok=True)
     for asset in ISO.iterdir():
         if asset.is_file():

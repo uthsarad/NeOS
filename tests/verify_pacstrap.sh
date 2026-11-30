@@ -158,7 +158,7 @@ else
 fi
 
 # 5. Backend applies the NeOS overlay (otherwise the install is vanilla Arch).
-if grep -q "rsync -a --files-from=" "$PACSTRAP_BIN"; then
+if grep -qE "rsync -a( --no-implied-dirs)? --files-from=" "$PACSTRAP_BIN"; then
     echo "  [PASS] neos-pacstrap applies the overlay via rsync"
 else
     echo "[FAIL] neos-pacstrap does not apply the NeOS overlay"; FAIL=1
@@ -252,20 +252,30 @@ if [[ -f "$SERVICES" && -f "$PKGLIST" ]]; then
         fi
     done <<'UNITMAP'
 NetworkManager=networkmanager
+NetworkManager-wait-online=networkmanager
+iwd=iwd
+systemd-resolved=systemd
+systemd-timesyncd=systemd
 bluetooth=bluez
 sddm=sddm
 ModemManager=modemmanager
 ufw=ufw
 cups.socket=cups
 cups.path=cups
+pcscd.socket=pcsclite
+systemd-userdbd.socket=systemd
 thermald=thermald
 snapper-timeline.timer=snapper
 snapper-cleanup.timer=snapper
 grub-btrfsd=grub-btrfs
 vboxservice=virtualbox-guest-utils
 vmtoolsd=open-vm-tools
+vmware-vmblock-fuse=open-vm-tools
 qemu-guest-agent=qemu-guest-agent
 spice-vdagentd=spice-vdagent
+hv_fcopy_daemon=hyperv
+hv_kvp_daemon=hyperv
+hv_vss_daemon=hyperv
 UNITMAP
 fi
 
