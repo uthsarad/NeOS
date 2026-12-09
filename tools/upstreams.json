@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "description": "Tracked multi-feature upstream repositories integrated into NeOS (fetch-only; managed via tools/neos-upstreams.sh).",
+  "upstreams": [
+    {
+      "name": "zeroair",
+      "remote": "upstream-zeroair",
+      "repo": "NimuthuGanegoda/ZeroAir",
+      "url": "https://github.com/NimuthuGanegoda/ZeroAir.git",
+      "branch": "master",
+      "pinned_commit": "1c0e9e8a09bba1d49b32302c67e87dc98fb4840f",
+      "license": "GPL-3.0",
+      "mode": "vendored-source",
+      "target_paths": [
+        "tools/zeroair"
+      ],
+      "overlay_paths": [
+        "profile/airootfs/usr/share/neos/zeroair",
+        "profile/airootfs/usr/local/bin/neos-zeroair",
+        "profile/airootfs/etc/systemd/system/neos-zeroair.service"
+      ],
+      "applied_patches": [
+        "NeOS hardening: libarchive EXTRACT_SECURE_NODOTDOT/SYMLINKS/NOABSOLUTEPATHS in opendrop/server.py",
+        "NeOS Arch compatibility: stdlib MIME fallback when PyPI-only fleep is absent in opendrop/client.py",
+        "NeOS service integration: Linux defaults, systemd StateDirectory support, background server thread, and unbound-variable fix in airdrop_service.py"
+      ]
+    },
+    {
+      "name": "iphone-mirror",
+      "remote": "upstream-iphone-mirror",
+      "repo": "0xCodez/iphone-mirror-windows",
+      "url": "https://github.com/0xCodez/iphone-mirror-windows.git",
+      "branch": "main",
+      "pinned_commit": "453a8db9fa5f4e5c8e5c43c62f6433a683501bd4",
+      "license": "GPL-3.0",
+      "mode": "vendored-source",
+      "target_paths": [
+        "tools/iphone-mirror"
+      ],
+      "overlay_paths": [
+        "profile/airootfs/usr/share/neos/iphone-mirror",
+        "profile/airootfs/usr/local/bin/neos-iphone-mirror",
+        "profile/airootfs/usr/share/applications/neos-iphone-mirror.desktop"
+      ],
+      "applied_patches": [
+        "0xCodez/iphone-mirror-windows#5 (neomafo88@974b0aa, fixes #2): explicit concurrent.futures.ThreadPoolExecutor binding for Python 3.14+/3.15",
+        "0xCodez/iphone-mirror-windows#5 (neomafo88@d88b5e8): strip .dSYM bundles from WebDriverAgent .ipa in control/usb.py",
+        "0xCodez/iphone-mirror-windows#3 (botnick:debug-logging): --debug CLI flag, redacted _describe_plist SETUP logging, and NTP timing reply logs",
+        "kshyapk66-collab/iphone-mirror-windows@b24066f: audio jitter buffer headroom (150 ms prebuffer, 600 ms max, high latency)",
+        "Magnus-Krill/iPhone-mirror PORTING.md / FDH2/UxPlay#535 & #540: guard empty/truncated ptype==1 codec config packets in video.py",
+        "NeOS Linux port: PipeWire (pw-play)/PulseAudio (pacat) PCM fallback, XDG config directory, QDesktopServices log opener, win32-scoped VK_* shortcuts"
+      ]
+    },
+    {
+      "name": "shairport-sync",
+      "remote": "upstream-shairport",
+      "repo": "mikebrady/shairport-sync",
+      "url": "https://github.com/mikebrady/shairport-sync.git",
+      "branch": "master",
+      "pinned_commit": "eca8c63e2259cb9f153d06063d2f91678562e554",
+      "pinned_tag": "5.0.4",
+      "license": "MIT",
+      "mode": "arch-package",
+      "target_paths": [
+        "profile/packages.x86_64"
+      ],
+      "overlay_paths": [
+        "profile/airootfs/etc/neos/shairport-sync.conf",
+        "profile/airootfs/etc/systemd/user/shairport-sync.service.d/10-neos.conf",
+        "profile/airootfs/etc/systemd/system/shairport-sync.service.d/10-neos.conf",
+        "profile/airootfs/usr/local/bin/neos-shairport"
+      ],
+      "applied_patches": [
+        "Delivered via Arch extra packages (shairport-sync, avahi, nss-mdns, nqptp) with NeOS PipeWire config and systemd drop-ins"
+      ]
+    }
+  ]
+}

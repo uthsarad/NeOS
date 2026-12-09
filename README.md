@@ -55,6 +55,15 @@ deliberately leaves out:
 - **Secure defaults.** UFW firewall enabled, hardened kernel parameters, a tightened
   SSH configuration (no root login) and sandboxed NeOS services. Secure Boot signing
   tools (`sbctl`, `mokutil`) are included for users who want to enroll their own keys.
+- **Wireless sharing, AirPlay & iPhone Mirroring (ZeroAir, Shairport Sync & iPhone Mirror).**
+  [ZeroAir](https://github.com/NimuthuGanegoda/ZeroAir) has been merged into NeOS
+  for AirDrop / Android Quick Share file transfers (`neos-zeroair`), alongside
+  [Shairport Sync](https://github.com/mikebrady/shairport-sync) (`neos-shairport`)
+  for AirPlay 2 wireless audio over PipeWire and
+  [iPhone Mirror](https://github.com/0xCodez/iphone-mirror-windows) (`neos-iphone-mirror`)
+  for wireless AirPlay screen mirroring with sound and optional USB control
+  ([Apple & cross-device interop](docs/architecture/APPLE_INTEROP.md),
+  [ZeroAir integration](docs/architecture/ZEROAIR_INTEGRATION.md)).
 - **Still your computer.** No account and no telemetry: crash reports are sent only
   if you opt in and confirm each one. Everything is standard Arch packages and
   configuration, so you can change anything.
@@ -111,6 +120,54 @@ Unattended installs are covered in [Assisted install](docs/user-guide/AUTOINSTAL
 | `neos-doctor` | Health report: graphical target, login manager, network, failed services, memory and disk. Attach its output (`--json`) to bug reports. |
 | `neos-driver-manager` | Detects GPU, network and CPU hardware and reports the driver in use or the package to install. |
 | `neos-display-sync` | On X11 sessions, keeps touchscreen and tablet input aligned with screen rotation and applies display scaling. (On Wayland, KWin does this itself.) |
+| `neos-zeroair` | Wireless file sharing with Apple AirDrop and compatible Android Quick Share devices, merged from [ZeroAir](https://github.com/NimuthuGanegoda/ZeroAir) (also available as an opt-in `neos-zeroair.service` daemon). |
+| `neos-shairport` | AirPlay 2 wireless audio receiver powered by [Shairport Sync](https://github.com/mikebrady/shairport-sync), [NQPTP](https://github.com/mikebrady/nqptp), and [Avahi](https://github.com/avahi/avahi) over PipeWire (`/etc/neos/shairport-sync.conf`). |
+| `neos-iphone-mirror` | Wireless AirPlay iPhone screen-mirroring receiver in a floating window with sound and optional USB WebDriverAgent control, integrated from [0xCodez/iphone-mirror-windows](https://github.com/0xCodez/iphone-mirror-windows) with community GitHub fixes and NeOS Linux/PipeWire support. |
+
+### Apple Support — ZeroAir Merger, Shairport Sync & iPhone Mirror
+
+- **ZeroAir Merger:** **[ZeroAir](https://github.com/NimuthuGanegoda/ZeroAir)** has been
+  merged into NeOS. The full protocol layer (built on
+  [seemoo-lab/opendrop](https://github.com/seemoo-lab/opendrop)), background service,
+  and C AWDL/OWL core driver (built on [seemoo-lab/owl](https://github.com/seemoo-lab/owl))
+  live in [`tools/zeroair/`](tools/zeroair/), with the hardened Python runtime shipped
+  in `/usr/share/neos/zeroair/` via `neos-zeroair` and the opt-in `neos-zeroair.service`
+  ([ZeroAir integration](docs/architecture/ZEROAIR_INTEGRATION.md)).
+- **Shairport Sync (AirPlay 2 Audio):** Installed via Arch `extra` packages
+  `shairport-sync`, `avahi`, `nss-mdns`, and `nqptp` ([mikebrady/shairport-sync](https://github.com/mikebrady/shairport-sync),
+  [mikebrady/nqptp](https://github.com/mikebrady/nqptp),
+  [avahi/avahi](https://github.com/avahi/avahi)), preconfigured for PipeWire in
+  `/etc/neos/shairport-sync.conf` and managed via `neos-shairport`.
+- **iPhone Mirror (AirPlay Screen Mirroring):** Integrated from
+  [0xCodez/iphone-mirror-windows](https://github.com/0xCodez/iphone-mirror-windows)
+  (incorporating PlayFair and crediting
+  [openairplay/airplay2-receiver](https://github.com/openairplay/airplay2-receiver),
+  [omarroth/doubletake](https://github.com/omarroth/doubletake), and
+  [appium/WebDriverAgent](https://github.com/appium/WebDriverAgent)) into
+  [`tools/iphone-mirror/`](tools/iphone-mirror/) and `/usr/share/neos/iphone-mirror/`
+  (`neos-iphone-mirror`), with upstream GitHub fixes applied:
+  - [`0xCodez/iphone-mirror-windows#5`](https://github.com/0xCodez/iphone-mirror-windows/pull/5)
+    (`neomafo88@974b0aa`, `d88b5e8`, fixing [`#2`](https://github.com/0xCodez/iphone-mirror-windows/issues/2)):
+    Python 3.14+/3.15 `asyncio.run_in_executor` startup crash fix and `.dSYM` bundle
+    stripping from WebDriverAgent `.ipa` packages.
+  - [`0xCodez/iphone-mirror-windows#3`](https://github.com/0xCodez/iphone-mirror-windows/pull/3)
+    (`botnick:debug-logging`): `--debug` flag, redacted AirPlay `SETUP` plist logging,
+    and NTP timing reply logging.
+  - [`kshyapk66-collab/iphone-mirror-windows@b24066f`](https://github.com/kshyapk66-collab/iphone-mirror-windows/commit/b24066f):
+    increased audio jitter buffer headroom to eliminate Wi-Fi dropouts.
+  - [`Magnus-Krill/iPhone-mirror` `PORTING.md`](https://github.com/Magnus-Krill/iPhone-mirror/blob/main/linux/PORTING.md)
+    / [`FDH2/UxPlay#535`](https://github.com/FDH2/UxPlay/issues/535) /
+    [`#540`](https://github.com/FDH2/UxPlay/issues/540): iOS 27 empty/truncated codec
+    config packet guards and typeless `TEARDOWN` handling.
+  - NeOS Linux adaptations: native PipeWire (`pw-play`) / PulseAudio (`pacat`) audio
+    fallback, XDG config paths, `QDesktopServices` log opening, and win32-scoped
+    virtual-key shortcuts.
+- **Multi-feature upstream tracking:** [`tools/upstreams.json`](tools/upstreams.json)
+  and [`tools/neos-upstreams.sh`](tools/neos-upstreams.sh) track the pinned commit SHAs,
+  licenses, and applied patches for ZeroAir, iPhone Mirror, and Shairport Sync using
+  fetch-only `upstream-*` remotes (`pushurl = DISABLED`).
+  See [Apple & cross-device interoperability](docs/architecture/APPLE_INTEROP.md) for
+  full details, references, and firewall rules.
 
 ## Documentation
 
@@ -163,7 +220,7 @@ for dependencies and targeted checks.
 | [`profile/`](profile/) | The archiso profile: package list, boot menus and the `airootfs/` overlay (installer, branding, NeOS tools). |
 | [`build.sh`](build.sh) | Single build entrypoint for local and CI builds. |
 | [`tests/`](tests/) | Repository gates (`verify_*.sh`); run all of them before opening a pull request. |
-| [`tools/`](tools/) | Manifest generation, brand-asset rendering and helper tools: a profile auditor (Rust), mirror benchmark CLI (Go), security inspector (.NET) and task runner (Ruby). |
+| [`tools/`](tools/) | Manifest generation, brand-asset rendering, merged [ZeroAir](tools/zeroair/) (`protocol_layer/` and `core_driver/`), integrated [iPhone Mirror](tools/iphone-mirror/), and helper tools: a profile auditor (Rust), mirror benchmark CLI (Go), security inspector (.NET) and task runner (Ruby). |
 | [`docs/`](docs/) | User guides, architecture notes and decision records. |
 
 ## Built on
@@ -174,7 +231,10 @@ NeOS is assembled from the work of these projects:
 [Calamares](https://calamares.io) (built by [Garuda Linux](https://garudalinux.org)) ·
 [Snapper](http://snapper.io) ·
 [grub-btrfs](https://github.com/Antynea/grub-btrfs) ·
-[Chaotic-AUR](https://aur.chaotic.cx)
+[Chaotic-AUR](https://aur.chaotic.cx) ·
+[ZeroAir](https://github.com/NimuthuGanegoda/ZeroAir) (merged; built on [OpenDrop](https://github.com/seemoo-lab/opendrop) & [OWL](https://github.com/seemoo-lab/owl)) ·
+[Shairport Sync](https://github.com/mikebrady/shairport-sync) ([NQPTP](https://github.com/mikebrady/nqptp), [Avahi](https://github.com/avahi/avahi)) ·
+[iPhone Mirror](https://github.com/0xCodez/iphone-mirror-windows) ([PlayFair](tools/iphone-mirror/licenses/playfair-LICENSE.md), [WebDriverAgent](https://github.com/appium/WebDriverAgent))
 
 ## Contributing
 
@@ -188,4 +248,11 @@ NeOS is created by [Uthsara](https://github.com/uthsarad) with
 
 ## License
 
-[MIT](LICENSE). Bundled packages remain under their own upstream licenses.
+[MIT](LICENSE). The merged ZeroAir / OpenDrop / OWL components under
+[`tools/zeroair/`](tools/zeroair/) and `/usr/share/neos/zeroair/`, and the integrated
+iPhone Mirror / PlayFair components under [`tools/iphone-mirror/`](tools/iphone-mirror/)
+and `/usr/share/neos/iphone-mirror/`, remain under GPL-3.0
+([ZeroAir LICENSE](tools/zeroair/LICENSE),
+[iPhone Mirror LICENSE](tools/iphone-mirror/LICENSE),
+[PlayFair LICENSE](tools/iphone-mirror/licenses/playfair-LICENSE.md)). Bundled packages
+(including Shairport Sync, NQPTP, and Avahi) remain under their own upstream licenses.

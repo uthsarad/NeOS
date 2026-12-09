@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# neos-shairport — Manage Shairport Sync (AirPlay 2 audio receiver) on NeOS.
+# Reference: https://github.com/mikebrady/shairport-sync
+set -euo pipefail
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+CONF_FILE="${NEOS_SHAIRPORT_CONF:-/etc/neos/shairport-sync.conf}"
+
+usage() {
+    cat <<'EOF'
+Usage: neos-shairport <command> [args...]
+
+Manage Shairport Sync (AirPlay 2 audio receiver) on NeOS using PipeWire,
+Avahi (mDNS), and NQPTP (AirPlay 2 PTP timing).
+
+Commands:
+  status            Show installed binaries, config, and systemd unit states
+  run [args...]     Run shairport-sync in the foreground with the NeOS config
+  start             Start avahi-daemon, nqptp (system) and shairport-sync (user)
+  stop              Stop the user shairport-sync service
+  enable            Enable avahi-daemon, nqptp (system) and shairport-sync (user)
+  disable           Disable and stop the user shairport-sync service
+  firewall          Print UFW commands to allow AirPlay 2 on local networks
+  -h, --help        Show this help message
+EOF
+}
+
+run_priv() {
+    if [[ "${EUID}" -eq 0 ]]; then
+        "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo "$@"
+    else
+        printf 'neos-shairport: root privileges required for: %s\n' "$*" >&2
+        return 1
+    fi
+}
+
+cmd_status() {
+    printf 'Config: %s (%s)\n' "${CONF_FILE}" "$( [[ -f "${CONF_FILE}" ]] && printf 'present' || printf 'missing' )"
+    for bin in shairport-sync avahi-daemon nqptp; do
+        if command -v "${bin}" >/dev/null 2>&1; then
+            printf '  [OK] %s (%s)\n' "${bin}" "$(command -v "${bin}")"
+        else
+            printf '  [MISSING] %s\n' "${bin}"
+        fi
+    done
+    if command -v systemctl >/dev/null 2>&1; then
+        for unit in avahi-daemon.service nqptp.service; do
+            state="$(systemctl is-active "${unit}" 2>/dev/null || true)"
+            printf '  system %-22s %s\n' "${unit}" "${state:-unknown}"
+        done
+        ustate="$(systemctl --user is-active shairport-sync.service 2>/dev/null || true)"
+        printf '  user   %-22s %s\n' "shairport-sync.service" "${ustate:-unknown}"
+    fi
+}
+
+cmd_firewall() {
+    cat <<'EOF'
+# Allow AirPlay 2 / Shairport Sync on your local network with UFW:
+sudo ufw allow 5353/udp comment 'AirPlay mDNS (Avahi)'
+sudo ufw allow 319:320/udp comment 'AirPlay 2 PTP timing (NQPTP)'
+sudo ufw allow 5000/tcp comment 'AirPlay 1 RTSP'
+sudo ufw allow 7000/tcp comment 'AirPlay 2 RTSP'
+sudo ufw allow 6001:6011/udp comment 'AirPlay RTP audio/control/timing'
+EOF
+}
+
+cmd="${1:-}"
+case "${cmd}" in
+    -h|--help|help|"")
+        usage
+        exit 0
+        ;;
+    status)
+        cmd_status
+        exit 0
+        ;;
+    firewall)
+        cmd_firewall
+        exit 0
+        ;;
+    run)
+        shift
+        if ! command -v shairport-sync >/dev/null 2>&1; then
+            printf 'neos-shairport: shairport-sync is not installed\n' >&2
+            exit 1
+        fi
+        exec shairport-sync -c "${CONF_FILE}" "$@"
+        ;;
+    start)
+        run_priv systemctl start avahi-daemon.service nqptp.service
+        systemctl --user start shairport-sync.service
+        ;;
+    stop)
+        systemctl --user stop shairport-sync.service
+        ;;
+    enable)
+        run_priv systemctl enable --now avahi-daemon.service nqptp.service
+        systemctl --user enable --now shairport-sync.service
+        ;;
+    disable)
+        systemctl --user disable --now shairport-sync.service
+        ;;
+    *)
+        printf 'neos-shairport: unknown command: %s\n' "${cmd}" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

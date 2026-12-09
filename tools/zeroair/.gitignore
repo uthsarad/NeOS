@@ -1,0 +1,16 @@
+```
+# Logs
+*.log
+
+# Environment
+.env
+.env.local
+*.env.*
+```
+# Python build artifacts
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Native package build artifacts
+core_driver/build/
