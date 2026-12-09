@@ -1,0 +1,36 @@
+[Unit]
+Description=NeOS ZeroAir Wireless File Sharing Service (AirDrop / Quick Share)
+Documentation=https://github.com/uthsarad/NeOS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=neos-zeroair
+StateDirectoryMode=0750
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=NEOS_ZEROAIR_STATE_DIR=/var/lib/neos-zeroair/state
+Environment=NEOS_ZEROAIR_RECEIVED_DIR=/var/lib/neos-zeroair/received
+Environment=NEOS_ZEROAIR_INTERFACE=awdl0
+Environment=NEOS_ZEROAIR_PORT=8771
+EnvironmentFile=-/etc/neos/zeroair.conf
+ExecStart=/usr/local/bin/neos-zeroair service --daemon --interface ${NEOS_ZEROAIR_INTERFACE} --port ${NEOS_ZEROAIR_PORT} --state-dir ${NEOS_ZEROAIR_STATE_DIR} --received-dir ${NEOS_ZEROAIR_RECEIVED_DIR}
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

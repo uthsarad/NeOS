@@ -20,6 +20,8 @@
 | [Mission and identity](architecture/MISSION.md) | Who NeOS is for and what it deliberately is not. |
 | [Brand structure](architecture/BRAND_STRUCTURE.md) | Logo, wallpaper, Plymouth/SDDM assets and how they are generated. |
 | [Omarchy integration](architecture/OMARCHY_INTEGRATION.md) | What the 2026.09 Omarchy import made active, what was removed, and what ships dormant. |
+| [ZeroAir integration](architecture/ZEROAIR_INTEGRATION.md) | Merger of ZeroAir (AirDrop / Quick Share wireless file sharing) into NeOS, CLI/service usage, and security hardening. |
+| [Apple & cross-device interop](architecture/APPLE_INTEROP.md) | Shairport Sync (AirPlay 2 audio), iPhone Mirror (AirPlay screen mirroring + upstream GitHub fixes), and ZeroAir firewall/usage reference. |
 
 ## Architecture decisions (ADRs)
 

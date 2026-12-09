@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# neos-zeroair — NeOS wireless file sharing CLI powered by ZeroAir (OpenDrop / AirDrop & Quick Share).
+set -euo pipefail
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PYTHONDONTWRITEBYTECODE=1
+
+ZEROAIR_HOME="${NEOS_ZEROAIR_HOME:-/usr/share/neos/zeroair}"
+PROTO_DIR="${ZEROAIR_HOME}/protocol_layer"
+
+usage() {
+    cat <<'EOF'
+Usage: neos-zeroair <command> [options]
+
+NeOS wireless file sharing (AirDrop / Android Quick Share compatible),
+merged from ZeroAir (https://github.com/NimuthuGanegoda/ZeroAir).
+
+Commands:
+  find [args...]      Discover nearby AirDrop / Quick Share receivers
+  receive [args...]   Listen and receive incoming AirDrop transfers
+  send [args...]      Send a file or URL to a discovered receiver
+  service [args...]   Run the ZeroAir background service (airdrop_service.py)
+  status              Show runtime dependency and network interface status
+  -h, --help          Show this help message
+
+Examples:
+  neos-zeroair status
+  neos-zeroair find -i wlan0
+  neos-zeroair receive -i wlan0 -n "$(hostname)"
+  neos-zeroair send -i wlan0 -r 0 -f ./photo.jpg
+  neos-zeroair service --interface wlan0 --daemon
+EOF
+}
+
+check_runtime() {
+    if [[ ! -d "${PROTO_DIR}/opendrop" ]]; then
+        printf 'neos-zeroair: ZeroAir runtime not found at %s\n' "${ZEROAIR_HOME}" >&2
+        return 1
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        printf 'neos-zeroair: python3 is required\n' >&2
+        return 1
+    fi
+    return 0
+}
+
+cmd_status() {
+    printf 'ZeroAir home: %s\n' "${ZEROAIR_HOME}"
+    if [[ -d "${PROTO_DIR}/opendrop" ]]; then
+        printf 'Protocol layer: present\n'
+    else
+        printf 'Protocol layer: missing\n'
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONPATH="${PROTO_DIR}:${ZEROAIR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY'
+import importlib
+mods = [
+    ("opendrop", "bundled"),
+    ("ifaddr", "python-ifaddr"),
+    ("libarchive", "python-libarchive-c"),
+    ("PIL", "python-pillow"),
+    ("requests", "python-requests"),
+    ("requests_toolbelt", "python-requests-toolbelt"),
+    ("zeroconf", "python-zeroconf"),
+]
+missing = []
+for mod, pkg in mods:
+    try:
+        importlib.import_module(mod)
+        print(f"  [OK] {mod}")
+    except Exception:
+        print(f"  [MISSING] {mod} (install: {pkg})")
+        missing.append(pkg)
+if missing:
+    print("Missing packages: " + " ".join(missing))
+PY
+    else
+        printf '  [MISSING] python3\n'
+    fi
+}
+
+cmd="${1:-}"
+case "${cmd}" in
+    -h|--help|help|"")
+        usage
+        exit 0
+        ;;
+    status)
+        cmd_status
+        exit 0
+        ;;
+    find|receive|send)
+        check_runtime
+        exec env PYTHONPATH="${PROTO_DIR}:${ZEROAIR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" \
+            python3 -m opendrop "$@"
+        ;;
+    service)
+        shift
+        check_runtime
+        exec env PYTHONPATH="${PROTO_DIR}:${ZEROAIR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" \
+            python3 "${ZEROAIR_HOME}/airdrop_service.py" "$@"
+        ;;
+    *)
+        printf 'neos-zeroair: unknown command: %s\n' "${cmd}" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

@@ -16,6 +16,13 @@ All notable changes to this project will be documented in this file.
 - Go regression coverage for `neosctl` mirror parsing and concurrent mirror benchmarking.
 - Calamares module configuration integrity checks in the Rust profile auditor.
 - Comprehensive Python unit test suite in `tests/test_live_scripts.py` covering live mode detection, dynamic version extraction, and Calamares pacstrap job progress regexes.
+- ZeroAir integration verification gate in `tests/verify_zeroair.sh`.
+- Shairport Sync AirPlay 2 audio receiver (`shairport-sync`, `avahi`, `nss-mdns`, `nqptp`), PipeWire config `/etc/neos/shairport-sync.conf`, systemd drop-ins, `neos-shairport` CLI, and `tests/verify_shairport.sh`.
+- iPhone Mirror integration (`0xCodez/iphone-mirror-windows`) under `tools/iphone-mirror/` and `/usr/share/neos/iphone-mirror/` with `neos-iphone-mirror` CLI, desktop launcher, `pyside6`/`python-av`/`python-numpy` dependencies, `tests/verify_iphone_mirror.sh`, and applied GitHub fixes (`0xCodez/iphone-mirror-windows#5` Python 3.14+/3.15 executor & `.dSYM` IPA stripping, `#3` `--debug` SETUP/timing logging, `kshyapk66-collab@b24066f` jitter buffer headroom, `Magnus-Krill/iPhone-mirror` / `UxPlay#535` empty codec-packet resilience, plus NeOS Linux PipeWire/XDG/Qt fixes).
+- Multi-feature upstream tracking registry (`tools/upstreams.json`), fetch-only remote manager (`tools/neos-upstreams.sh`), and `tests/verify_upstreams.sh` gate.
+
+### Merged
+- **ZeroAir (`NimuthuGanegoda/ZeroAir`) merged into NeOS:** imported the full ZeroAir AirDrop / Quick Share wireless file sharing stack (`protocol_layer/`, `core_driver/`, `airdrop_service.py`, `background_airdrop.py`, `RESEARCH.md`, GPL-3.0 `LICENSE`) under `tools/zeroair/`, shipped the hardened Python runtime in `/usr/share/neos/zeroair/` with the `neos-zeroair` CLI and opt-in sandboxed `neos-zeroair.service`, added its official Arch Python dependencies (`python-ifaddr`, `python-libarchive-c`, `python-pillow`, `python-requests-toolbelt`, `python-zeroconf`), and documented the merger in `README.md` and `docs/architecture/ZEROAIR_INTEGRATION.md`.
 
 ## [2026.11.14] - 2026-11-14
 

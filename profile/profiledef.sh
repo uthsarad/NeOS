@@ -51,5 +51,8 @@ file_permissions=(
   ["/usr/local/bin/neos-rollback"]="0:0:755"
   ["/usr/local/bin/neos-session-select"]="0:0:755"
   ["/usr/local/bin/neos-polkit-agent"]="0:0:755"
+  ["/usr/local/bin/neos-zeroair"]="0:0:755"
+  ["/usr/local/bin/neos-shairport"]="0:0:755"
+  ["/usr/local/bin/neos-iphone-mirror"]="0:0:755"
   ["/usr/lib/calamares/modules/neospacstrap/main.py"]="0:0:755"
 )

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# neos-iphone-mirror — NeOS AirPlay iPhone screen mirroring & optional USB control.
+# Upstream: https://github.com/0xCodez/iphone-mirror-windows (GPL-3.0) with
+# community GitHub fixes and NeOS Linux/PipeWire adaptations.
+set -euo pipefail
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PYTHONDONTWRITEBYTECODE=1
+
+MIRROR_HOME="${NEOS_IPHONE_MIRROR_HOME:-/usr/share/neos/iphone-mirror}"
+
+usage() {
+    cat <<'EOF'
+Usage: neos-iphone-mirror [options | control <subcommand>]
+
+NeOS AirPlay iPhone screen-mirroring receiver (floating iPhone window with
+audio over PipeWire/sounddevice and optional USB WebDriverAgent control).
+
+Options:
+  --status            Show runtime dependency and audio backend status
+  --debug             Write DEBUG-level AirPlay SETUP/timing logs
+  --port PORT         RTSP control port (default: 7000; auto-fallback if busy)
+  --control           Start USB / WebDriverAgent control at launch
+  --local             Self-test mode on 127.0.0.1:7100 (no mDNS)
+  control <args...>   Run USB / WebDriverAgent helper (python3 -m iphone_mirror.control)
+  -h, --help          Show this help message
+EOF
+}
+
+cmd_status() {
+    printf 'iPhone Mirror home: %s\n' "${MIRROR_HOME}"
+    if [[ -d "${MIRROR_HOME}/iphone_mirror" ]]; then
+        printf 'Package: present\n'
+    else
+        printf 'Package: missing\n'
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHONPATH="${MIRROR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY'
+import importlib, shutil
+mods = [
+    ("iphone_mirror", "bundled"),
+    ("PySide6", "pyside6"),
+    ("av", "python-av"),
+    ("numpy", "python-numpy"),
+    ("cryptography", "python-cryptography"),
+    ("zeroconf", "python-zeroconf"),
+]
+for mod, pkg in mods:
+    try:
+        importlib.import_module(mod)
+        print(f"  [OK] {mod}")
+    except Exception:
+        print(f"  [MISSING] {mod} (install: {pkg})")
+for audio_tool in ("pw-play", "pacat"):
+    if shutil.which(audio_tool):
+        print(f"  [OK] Linux audio backend: {audio_tool}")
+        break
+else:
+    print("  [INFO] No pw-play/pacat fallback detected (sounddevice required for audio)")
+PY
+    else
+        printf '  [MISSING] python3\n'
+    fi
+}
+
+case "${1:-}" in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    --status|status)
+        cmd_status
+        exit 0
+        ;;
+    control)
+        shift
+        exec env PYTHONPATH="${MIRROR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" \
+            python3 -m iphone_mirror.control "$@"
+        ;;
+    *)
+        exec env PYTHONPATH="${MIRROR_HOME}${PYTHONPATH:+:${PYTHONPATH}}" \
+            python3 -m iphone_mirror "$@"
+        ;;
+esac
