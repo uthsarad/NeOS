@@ -6,7 +6,7 @@ require 'set'
 
 module Neos
   module Tasks
-    VERSION = '2026.11.14'
+    VERSION = '2026.12.11'
 
     class << self
       # Profile auditing was consolidated into tools/neos-profile-audit (Rust).
