@@ -30,6 +30,15 @@ else
     echo "  [PASS] dynamic versioning configured (no stale v2026.07)"
 fi
 
+# Live installer actions and the disk-safety boundary must remain explicit.
+if grep -q "make_button('Try NeOS'" "$WELCOME_APP" \
+    && grep -q "make_button('Install NeOS'" "$WELCOME_APP" \
+    && grep -q 'nothing is written until you confirm the partition plan' "$WELCOME_APP"; then
+    echo "  [PASS] live welcome distinguishes Try from Install and explains partition confirmation"
+else
+    echo "[FAIL] live welcome actions or partition-confirmation guidance are missing"; exit 1
+fi
+
 # 4. First-boot completion flag
 if grep -q "firstboot-done" "$WELCOME_APP"; then
     echo "  [PASS] first-boot completion flag persistence configured"

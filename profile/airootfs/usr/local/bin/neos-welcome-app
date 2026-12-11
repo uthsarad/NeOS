@@ -125,6 +125,16 @@ class NeosWelcome(QWidget):
         subtitle.setObjectName('subtitle')
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(subtitle)
+        if is_live_mode():
+            layout.addSpacing(8)
+            install_note = QLabel(
+                'Try NeOS without changing your computer. Installing opens Calamares; '
+                'nothing is written until you confirm the partition plan.'
+            )
+            install_note.setObjectName('subtitle')
+            install_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            install_note.setWordWrap(True)
+            layout.addWidget(install_note)
         layout.addSpacing(18)
 
         divider = QFrame()

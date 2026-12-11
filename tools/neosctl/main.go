@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	Version     = "2026.12.11"
+	Version     = "2026.12.12"
 	AppName     = "neosctl"
 	ColorCyan   = "\033[1;36m"
 	ColorGreen  = "\033[1;32m"

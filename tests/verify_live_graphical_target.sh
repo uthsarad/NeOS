@@ -1,10 +1,13 @@
 #!/bin/bash
 # Verify the LIVE environment is wired to boot into the graphical session.
 # Without graphical.target.wants/sddm.service the system reaches graphical.target
-# but never starts SDDM, so it silently falls back to the tty1 getty autologin.
+# but never starts SDDM, leaving the tty1 getty prompt as the only interface.
 set -euo pipefail
 
 SYSDIR="profile/airootfs/etc/systemd/system"
+GRUB="profile/grub/grub.cfg"
+SYSLINUX="profile/syslinux/archiso_sys.cfg"
+PXE="profile/syslinux/archiso_pxe.cfg"
 FAIL=0
 
 echo "Verifying live graphical boot wiring..."
@@ -14,7 +17,11 @@ echo "Verifying live graphical boot wiring..."
 SDDM_WANT="$SYSDIR/graphical.target.wants/sddm.service"
 if [[ -L "$SDDM_WANT" ]]; then
     target=$(readlink "$SDDM_WANT")
-    echo "  [PASS] graphical.target.wants/sddm.service -> $target"
+    if [[ "$target" == */sddm.service ]]; then
+        echo "  [PASS] graphical.target.wants/sddm.service -> $target"
+    else
+        echo "[FAIL] $SDDM_WANT points to '$target', not the SDDM service"; FAIL=1
+    fi
 else
     echo "[FAIL] $SDDM_WANT missing — live ISO boots to TTY instead of SDDM"; FAIL=1
 fi
@@ -29,8 +36,30 @@ if [[ -L "$DEFAULT" ]]; then
         echo "[FAIL] default.target points to '$target', must be graphical.target"; FAIL=1
     fi
 else
-    echo "[FAIL] $DEFAULT missing — systemd falls back to compiled-in default (may vary)"; FAIL=1
+    echo "[FAIL] $DEFAULT missing — the live rootfs must still define its default target"; FAIL=1
 fi
+
+# The live kernel cmdline must request the graphical unit explicitly. The
+# rootfs default.target is still configured above, but this makes the actual
+# ISO boot independent of image-building defaults or a replaced default link.
+for config in "$GRUB" "$SYSLINUX" "$PXE"; do
+    entries=0
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^[[:space:]]*linux[[:space:]]+/neos/boot/ ]] \
+            || [[ "$line" == APPEND\ archisobasedir=* ]]; then
+            entries=$((entries + 1))
+            if [[ "$line" != *"systemd.unit=graphical.target"* ]]; then
+                echo "[FAIL] $config boot entry omits systemd.unit=graphical.target: $line"
+                FAIL=1
+            fi
+        fi
+    done < "$config"
+    if (( entries == 0 )); then
+        echo "[FAIL] no live kernel command lines found in $config"; FAIL=1
+    else
+        echo "  [PASS] all $entries live boot entries in $config explicitly select graphical.target"
+    fi
+done
 
 # 3. SDDM autologin must be configured for liveuser
 AUTOLOGIN="profile/airootfs/etc/sddm.conf.d/autologin.conf"
@@ -60,14 +89,33 @@ else
     echo "[FAIL] neos-liveuser-setup.service missing Before=sddm.service"; FAIL=1
 fi
 
-if [[ "$FAIL" -ne 0 ]]; then
-    echo "Live graphical target verification FAILED."
-    exit 1
-fi
-echo "Live graphical target verification passed!"
-
 # SDDM must pull in the live account setup even when started directly.
 DROPIN="$SYSDIR/sddm.service.d/20-live-session.conf"
 grep -qx 'Requires=neos-liveuser-setup.service' "$DROPIN"
 grep -qx 'RemainAfterExit=yes' "$SERVICE"
 echo "[PASS] live SDDM requires persistent account setup"
+
+# Keep both explicit live-session choices and Calamares' final install prompt.
+WELCOME_APP="profile/airootfs/usr/local/bin/neos-welcome-app"
+WELCOME_AUTOSTART="profile/airootfs/etc/xdg/autostart/neos-welcome-app.desktop"
+CALAMARES_SETTINGS="profile/airootfs/etc/calamares/settings.conf"
+PARTITION_CONFIG="profile/airootfs/etc/calamares/modules/partition.conf"
+if grep -q "make_button('Try NeOS'" "$WELCOME_APP" \
+    && grep -q "make_button('Install NeOS'" "$WELCOME_APP" \
+    && grep -q 'neos-welcome-app' "$WELCOME_AUTOSTART"; then
+    echo "[PASS] live welcome offers Try NeOS and Install NeOS automatically"
+else
+    echo "[FAIL] live welcome must autostart with both Try NeOS and Install NeOS"; FAIL=1
+fi
+if grep -qx 'prompt-install: true' "$CALAMARES_SETTINGS" \
+    && grep -qx 'initialPartitioningChoice: erase' "$PARTITION_CONFIG"; then
+    echo "[PASS] Calamares retains the pre-install confirmation and partition review"
+else
+    echo "[FAIL] Calamares confirmation or partition-choice default changed"; FAIL=1
+fi
+
+if [[ "$FAIL" -ne 0 ]]; then
+    echo "Live graphical target verification FAILED."
+    exit 1
+fi
+echo "Live graphical target verification passed!"

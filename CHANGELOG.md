@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.12] - 2026-12-12
+
+### Fixed
+- Live ISO boot entries now explicitly request `graphical.target` on GRUB, Syslinux, and PXE, so the live installer path starts the desktop instead of landing at a TTY login when the image default target is overridden.
+
+### Changed
+- The live welcome screen now makes the Try/Install choice and Calamares' partition-plan confirmation explicit before installation begins.
+
 ## [2026.12.11] - 2026-12-11
 
 ### Added
