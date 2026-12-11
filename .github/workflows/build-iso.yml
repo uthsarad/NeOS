@@ -692,7 +692,8 @@ jobs:
             printf '%s\n' "${SOURCEFORGE_PRIVATE_KEY//$'\r'/}" > "$SSH_DIR/key"
             : > "$SSH_DIR/known_hosts"
           )
-          if ! ssh-keygen -y -P '' -f "$SSH_DIR/key" >/dev/null 2>&1; then
+          chmod 600 "$SSH_DIR/key" "$SSH_DIR/known_hosts"
+          if ! ssh-keygen -y -f "$SSH_DIR/key" </dev/null >/dev/null 2>&1; then
             echo "::error::SOURCEFORGE_PRIVATE_KEY must contain a valid, unencrypted OpenSSH private key. Check the secret's full multiline value."
             exit 1
           fi

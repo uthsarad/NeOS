@@ -50,13 +50,28 @@ CONF
 mkdir -p "$WORK/profile/airootfs/etc/calamares"
 cp "$PKG_LIST" "$WORK/profile/airootfs/etc/calamares/neos-packages.txt"
 
-# Plant one cached package (matches the first entry in the list) and one stale
-# package that must be cleaned up — both exercise an arithmetic increment that
-# used to kill the script when it started from zero.
+# Plant one valid cached package (matches the first entry in the list) and one
+# invalid stale placeholder. The former exercises cached accounting; the
+# latter must be removed before repo-add reads the repository directory.
 FIRST_PKG=$(awk '!/^[[:space:]]*(#|$)/ { print; exit }' "$PKG_LIST")
 REPO_DIR="$WORK/repo"
 mkdir -p "$REPO_DIR"
-: > "$REPO_DIR/${FIRST_PKG}-1.0-1-x86_64.pkg.tar.zst"
+PKGINFO_DIR="$WORK/pkginfo"
+mkdir -p "$PKGINFO_DIR"
+cat > "$PKGINFO_DIR/.PKGINFO" <<PKGINFO
+pkgname = $FIRST_PKG
+pkgbase = $FIRST_PKG
+xdata = pkgtype=pkg
+pkgver = 1.0-1
+pkgdesc = NeOS install-repo test fixture
+url = https://example.invalid/
+builddate = 1
+packager = NeOS tests
+size = 0
+arch = any
+license = GPL
+PKGINFO
+bsdtar --zstd -cf "$REPO_DIR/${FIRST_PKG}-1.0-1-any.pkg.tar.zst" -C "$PKGINFO_DIR" .PKGINFO
 : > "$REPO_DIR/zzz-stale-package-1.0-1-x86_64.pkg.tar.zst"
 
 set +e
@@ -83,8 +98,12 @@ fi
 
 
 
-if [[ ! -f "$REPO_DIR/${FIRST_PKG}-1.0-1-x86_64.pkg.tar.zst" ]]; then
+if [[ ! -f "$REPO_DIR/${FIRST_PKG}-1.0-1-any.pkg.tar.zst" ]]; then
     echo "[FAIL] Cached package for a listed package was removed"
+    exit 1
+fi
+if [[ -e "$REPO_DIR/zzz-stale-package-1.0-1-x86_64.pkg.tar.zst" ]]; then
+    echo "[FAIL] Invalid stale package archive was not removed"
     exit 1
 fi
 

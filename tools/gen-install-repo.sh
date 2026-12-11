@@ -409,7 +409,7 @@ cd "$REPO_DIR"
 if command -v bsdtar >/dev/null 2>&1; then
     for f in ./*.pkg.tar.zst; do
         [[ -f "$f" ]] || continue
-        if ! bsdtar -tf "$f" >/dev/null 2>&1; then
+        if ! pkginfo="$(bsdtar -xOf "$f" .PKGINFO 2>/dev/null)" || [[ -z "$pkginfo" ]]; then
             echo "Removing invalid package archive: ${f##*/}"
             rm -f "$f" "${f}.sig"
         fi
