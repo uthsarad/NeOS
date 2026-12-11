@@ -144,7 +144,7 @@ else
 fi
 
 # We use grep -v "^#" to ignore comments
-if grep -v "^#" "$ROOT_PACMAN_CONF" | grep -q "TrustAll"; then
+if grep -q "TrustAll" <<< "$(grep -v "^#" "$ROOT_PACMAN_CONF")"; then
     echo "[FAIL] TrustAll found in active configuration of $ROOT_PACMAN_CONF - This is insecure!"
     exit 1
 else
@@ -201,7 +201,7 @@ else
 fi
 
 INSTALLED_PK_RULE="profile/airootfs/etc/polkit-1/rules.d/50-neos-packagekit.rules"
-if grep -vE '^[[:space:]]*(/\*|\*|//)' "$INSTALLED_PK_RULE" | grep -q 'liveuser'; then
+if grep -q 'liveuser' <<< "$(grep -vE '^[[:space:]]*(/\*|\*|//)' "$INSTALLED_PK_RULE")"; then
     echo "[FAIL] $INSTALLED_PK_RULE must not contain a liveuser passwordless bypass on installed systems"
     exit 1
 else

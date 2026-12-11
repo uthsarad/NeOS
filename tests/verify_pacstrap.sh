@@ -225,8 +225,8 @@ fi
 if [[ -f "$SERVICES" && -f "$OVERLAY" ]]; then
     while read -r unit; do
         base="${unit%.service}"; base="${base%.timer}"
-        if grep -qxF "etc/systemd/system/${base}.service" "$OVERLAY" \
-           || grep -qxF "etc/systemd/system/${base}.timer" "$OVERLAY"; then
+        if grep -qxF "etc/systemd/system/${base}.service" <<< "$(cat "$OVERLAY")" \
+           || grep -qxF "etc/systemd/system/${base}.timer" <<< "$(cat "$OVERLAY")"; then
             echo "  [PASS] enabled unit '$unit' is delivered by the overlay"
         else
             echo "[FAIL] installer enables '$unit' but no overlay file delivers it"; FAIL=1

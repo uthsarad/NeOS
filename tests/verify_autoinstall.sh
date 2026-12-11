@@ -121,7 +121,7 @@ for needle in \
     'username=alice' \
     'erase=1' \
     'MODE=UNATTENDED'; do
-    if printf '%s\n' "$OUT" | grep -qxF "$needle"; then
+    if grep -qxF "$needle" <<< "$OUT"; then
         echo "  [PASS] parse: $needle"
     else
         echo "[FAIL] parse output missing '$needle'"
@@ -136,7 +136,7 @@ erase: false
 EOF
 
 OUT2="$("$BIN" parse "$WORKDIR/prefill.yaml")"
-if printf '%s\n' "$OUT2" | grep -qxF 'MODE=PREFILL'; then
+if grep -qxF 'MODE=PREFILL' <<< "$OUT2"; then
     echo "  [PASS] parse: MODE=PREFILL without erase+password"
 else
     echo "[FAIL] expected MODE=PREFILL for a partial config"

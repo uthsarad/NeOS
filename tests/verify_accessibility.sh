@@ -65,7 +65,7 @@ printf '<busconfig>\n  <auth>EXTERNAL</auth>\n</busconfig>\n' > "$WORK/accessibi
 NEOS_A11Y_BUSCONF="$WORK/accessibility.conf" run
 if grep -q '^systemctl start espeakup.service' "$WORK/calls"; then pass "boot service: espeakup is started"; else fail "boot service: espeakup was not started"; fi
 NEOS_A11Y_BUSCONF="$WORK/accessibility.conf" run
-if [[ "$(grep -c '<allow user="root"/>' "$WORK/accessibility.conf")" == 1 ]] && tail -n1 "$WORK/accessibility.conf" | grep -qx '</busconfig>'; then
+if [[ "$(grep -c '<allow user="root"/>' "$WORK/accessibility.conf")" == 1 ]] && grep -qx '</busconfig>' <<< "$(tail -n1 "$WORK/accessibility.conf")"; then
     pass "boot service: root may join the accessibility bus (installer speech), once"
 else
     fail "boot service: accessibility bus policy not patched exactly once: $(tr '\n' ' ' < "$WORK/accessibility.conf")"

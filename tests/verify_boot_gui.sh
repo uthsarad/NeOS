@@ -67,7 +67,7 @@ if [[ "$SCRIPT_CONTENT" == *'SetDisplayPasswordFunction'* ]]; then
 else
     echo "[FAIL] neos.script does not handle the LUKS passphrase prompt"; FAIL=1
 fi
-if find "$THEME_DIR" -maxdepth 1 -name 'cat-*.png' | grep -q . || [[ "$SCRIPT_CONTENT" == *'cat'*'.png'* ]]; then
+if [[ -n "$(find "$THEME_DIR" -maxdepth 1 -name 'cat-*.png' -print -quit)" ]] || [[ "$SCRIPT_CONTENT" == *'cat'*'.png'* ]]; then
     echo "[FAIL] retired cat loader assets are back"; FAIL=1
 else
     echo "PASS: no cat loader assets"

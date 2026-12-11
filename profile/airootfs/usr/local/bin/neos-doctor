@@ -35,10 +35,14 @@ if [[ -e /run/archiso/bootmnt || -d /run/archiso ]]; then
 fi
 
 GRAPHICAL="unknown"
-if have systemctl; then
+SYSTEMD_AVAILABLE=0
+if [[ -d /run/systemd/system ]]; then
+    SYSTEMD_AVAILABLE=1
+fi
+if have systemctl && [[ "$SYSTEMD_AVAILABLE" -eq 1 ]]; then
     if systemctl is-active --quiet graphical.target 2>/dev/null; then
         GRAPHICAL="active"
-    elif systemctl list-jobs 2>/dev/null | grep -q 'graphical.target.*waiting'; then
+    elif grep -q 'graphical.target.*waiting' <<< "$(systemctl list-jobs 2>/dev/null)"; then
         # Offline boots may still have background network-online / time-sync jobs
         # queued while SDDM and the desktop session are already running cleanly.
         GRAPHICAL="starting"
@@ -49,7 +53,7 @@ if have systemctl; then
 fi
 
 SDDM="unknown"
-if have systemctl; then
+if have systemctl && [[ "$SYSTEMD_AVAILABLE" -eq 1 ]]; then
     if systemctl is-active --quiet sddm.service 2>/dev/null; then
         SDDM="active"
     else
@@ -59,7 +63,7 @@ if have systemctl; then
 fi
 
 NM="unknown"
-if have systemctl; then
+if have systemctl && [[ "$SYSTEMD_AVAILABLE" -eq 1 ]]; then
     if systemctl is-active --quiet NetworkManager.service 2>/dev/null; then
         NM="active"
     else
@@ -68,7 +72,7 @@ if have systemctl; then
 fi
 
 FAILED_UNITS=""
-if have systemctl; then
+if have systemctl && [[ "$SYSTEMD_AVAILABLE" -eq 1 ]]; then
     FAILED_UNITS="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')"
     FAILED_UNITS="${FAILED_UNITS%"${FAILED_UNITS##*[![:space:]]}"}"
     if [[ -n "$FAILED_UNITS" ]]; then

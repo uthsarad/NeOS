@@ -403,6 +403,19 @@ fi
 echo "Generating package database..."
 cd "$REPO_DIR"
 
+# Reject invalid package archives before repo-add. Skip-download scratch tests
+# and interrupted builds can leave zero-length or stale placeholder files;
+# passing either to repo-add makes the whole offline repository fail.
+if command -v bsdtar >/dev/null 2>&1; then
+    for f in ./*.pkg.tar.zst; do
+        [[ -f "$f" ]] || continue
+        if ! bsdtar -tf "$f" >/dev/null 2>&1; then
+            echo "Removing invalid package archive: ${f##*/}"
+            rm -f "$f" "${f}.sig"
+        fi
+    done
+fi
+
 # Remove any stale databases
 rm -f neos.db* neos.files* 2>/dev/null || true
 
