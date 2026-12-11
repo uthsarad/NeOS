@@ -209,13 +209,26 @@ jobs:
         with:
           name: ${{ github.event_name == 'pull_request' && format('neos-pr-{0}-test-image', github.event.pull_request.number) || format('neos-release-{0}-{1}', github.run_id, github.run_attempt) }}
           path: vm-input
+      - name: Resolve downloaded ISO directory
+        id: vm-input
+        run: |
+          if [[ -f vm-input/SHA512SUMS ]]; then
+            echo "dir=vm-input" >> "$GITHUB_OUTPUT"
+          elif [[ -f vm-input/out/SHA512SUMS ]]; then
+            echo "dir=vm-input/out" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Downloaded artifact has no SHA512SUMS at its root or out/ directory"
+            find vm-input -maxdepth 2 -type f -print
+            exit 1
+          fi
       - name: Verify image checksum
-        working-directory: vm-input
+        working-directory: ${{ steps.vm-input.outputs.dir }}
         run: sha512sum -c SHA512SUMS
       - name: Test live mouse input and installer button in QEMU
         env:
+          VM_INPUT_DIR: ${{ steps.vm-input.outputs.dir }}
           NEOS_VM_CANDIDATE_LAUNCHER: ${{ inputs.vm_candidate_launcher && 'profile/airootfs/usr/local/bin/neos-welcome' || '' }}
-        run: python3 tools/test-live-vm.py --iso-dir vm-input --output out/vm-interaction
+        run: python3 tools/test-live-vm.py --iso-dir "$VM_INPUT_DIR" --output out/vm-interaction
       - name: Upload interaction evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

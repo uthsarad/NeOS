@@ -31,6 +31,16 @@ current_image = next(step for step in steps if step.get("name") == "Download ISO
 assert "neos-release-{0}-{1}" in current_image["with"]["name"]
 assert "neos-pr-{0}-test-image" in current_image["with"]["name"]
 
+resolve_dir = next(step for step in steps if step.get("name") == "Resolve downloaded ISO directory")
+assert resolve_dir["id"] == "vm-input"
+assert "vm-input/SHA512SUMS" in resolve_dir["run"]
+assert "vm-input/out/SHA512SUMS" in resolve_dir["run"]
+verify_checksum = next(step for step in steps if step.get("name") == "Verify image checksum")
+assert verify_checksum["working-directory"] == "${{ steps.vm-input.outputs.dir }}"
+vm_test = next(step for step in steps if step.get("name") == "Test live mouse input and installer button in QEMU")
+assert vm_test["env"]["VM_INPUT_DIR"] == "${{ steps.vm-input.outputs.dir }}"
+assert '--iso-dir "$VM_INPUT_DIR"' in vm_test["run"]
+
 assert jobs["publish"]["needs"] == ["build", "vm-interaction"], (
     "Publishing must wait for successful VM interaction"
 )
