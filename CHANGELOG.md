@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ## [2026.12.11] - 2026-12-11
 
+### Added
+- Added `zheznanohana/nekodrop` as a pinned, fetch-only upstream in `tools/upstreams.json`; it is tracked only as a Windows project and is not vendored or shipped until a maintained Linux/WSL runtime path exists.
+
 ### Fixed
 - Offline ISO installation now embeds detached PGP signatures extracted from verified sync databases into `neos.db.tar.zst` so `SigLevel = Required` in `neos-pacstrap` succeeds without internet, and `gen-install-repo.sh` fails fast instead of silently emitting partial repositories.
 - Installed systems now enable `iwd`, `systemd-resolved`, `systemd-timesyncd`, `neos-accessibility`, `pcscd.socket`, `systemd-userdbd.socket`, and Hyper-V/VMware guest units in Calamares `services-systemd.conf` (matching the live ISO units excluded from `neos-overlay.txt`), and preserve `/etc/polkit-1/rules.d` (`0750 root:polkitd`) and `/etc/snapper/configs` (`0750`) permissions during `rsync`.

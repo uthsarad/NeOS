@@ -15,7 +15,7 @@ FAIL=0
 
 echo "Verifying system rollback..."
 
-if grep -vE '^[[:space:]]*#' "$HUB" | grep -qE 'snapper[^|]*[[:space:]]rollback'; then
+if grep -qE 'snapper[^|]*[[:space:]]rollback' <<< "$(grep -vE '^[[:space:]]*#' "$HUB")"; then
     echo "[FAIL] $HUB still calls 'snapper rollback' (ineffective with subvol=/@ root mounts)"
     FAIL=1
 elif grep -q '/usr/local/bin/neos-rollback' "$HUB"; then

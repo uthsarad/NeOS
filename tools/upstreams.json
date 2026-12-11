@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Tracked multi-feature upstream repositories integrated into NeOS (fetch-only; managed via tools/neos-upstreams.sh).",
+  "description": "Tracked feature upstream repositories for NeOS (fetch-only; managed via tools/neos-upstreams.sh).",
   "upstreams": [
     {
       "name": "zeroair",
@@ -72,6 +72,19 @@
       ],
       "applied_patches": [
         "Delivered via Arch extra packages (shairport-sync, avahi, nss-mdns, nqptp) with NeOS PipeWire config and systemd drop-ins"
+      ]
+    },
+    {
+      "name": "nekodrop",
+      "remote": "upstream-nekodrop",
+      "repo": "zheznanohana/nekodrop",
+      "url": "https://github.com/zheznanohana/nekodrop.git",
+      "branch": "main",
+      "pinned_commit": "b8173a9ac5766c9a1c46d295ccb93404c7dcbef2",
+      "license": "GPL-2.0",
+      "mode": "fetch-only-windows-project",
+      "target_paths": [
+        "tools/nekodrop"
       ]
     }
   ]

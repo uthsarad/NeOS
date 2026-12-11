@@ -56,11 +56,11 @@ get_primary_rotation() {
         return 0
     fi
 
-    if echo "$line" | grep -qE '\bleft\b'; then
+    if grep -qE '\bleft\b' <<< "$line"; then
         echo "left"
-    elif echo "$line" | grep -qE '\bright\b'; then
+    elif grep -qE '\bright\b' <<< "$line"; then
         echo "right"
-    elif echo "$line" | grep -qE '\binverted\b'; then
+    elif grep -qE '\binverted\b' <<< "$line"; then
         echo "inverted"
     else
         echo "normal"
@@ -107,19 +107,19 @@ sync_rotation() {
     local dev_line
     xinput list --short 2>/dev/null | grep -iE 'slave\s+pointer' | while read -r dev_line; do
         local dev_id
-        dev_id=$(echo "$dev_line" | grep -oE 'id=[0-9]+' | cut -d'=' -f2 || true)
+        dev_id=$(grep -oE 'id=[0-9]+' <<< "$dev_line" | cut -d'=' -f2 || true)
         if [ -z "$dev_id" ]; then
             continue
         fi
 
         # Check if device supports the Coordinate Transformation Matrix property
-        if xinput list-props "$dev_id" 2>/dev/null | grep -q "Coordinate Transformation Matrix"; then
+        if grep -q "Coordinate Transformation Matrix" <<< "$(xinput list-props "$dev_id" 2>/dev/null)"; then
             local dev_name
             dev_name=$(echo "$dev_line" | sed -E 's/.*↳\s*//; s/\s*id=[0-9]+.*//' | xargs)
 
             # Target absolute pointer devices: VM tablets, touchscreens, digitizers, stylus
-            if echo "$dev_name" | grep -qiE 'tablet|touch|virtualbox|vmware|qemu|wacom|stylus|digitizer|absolute' || \
-               xinput list-props "$dev_id" 2>/dev/null | grep -qiE 'tablet|touch|absolute'; then
+            if grep -qiE 'tablet|touch|virtualbox|vmware|qemu|wacom|stylus|digitizer|absolute' <<< "$dev_name" || \
+               grep -qiE 'tablet|touch|absolute' <<< "$(xinput list-props "$dev_id" 2>/dev/null)"; then
                 echo "    -> Synchronizing device $dev_id ($dev_name)..."
                 # shellcheck disable=SC2086
                 xinput set-prop "$dev_id" "Coordinate Transformation Matrix" $matrix 2>/dev/null || true

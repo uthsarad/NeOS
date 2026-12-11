@@ -94,7 +94,7 @@ else
 fi
 
 # 4. The old animated-spinner assets must stay gone.
-if find "$THEME_DIR" -maxdepth 1 -name 'spinner-*.png' | grep -q .; then
+if [[ -n "$(find "$THEME_DIR" -maxdepth 1 -name 'spinner-*.png' -print -quit)" ]]; then
     echo "[FAIL] stale spinner-*.png assets still present in the theme"; FAIL=1
 else
     echo "PASS: stale spinner assets removed"

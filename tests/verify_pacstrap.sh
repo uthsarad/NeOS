@@ -214,7 +214,7 @@ if grep -q '^        echo "\[neos\]"$' "$PACSTRAP_BIN"; then
 else
     echo "[FAIL] neos-pacstrap offline repo section does not match neos.db.tar.zst ([neos])"; FAIL=1
 fi
-if grep -vE '^[[:space:]]*#' "$PACSTRAP_BIN" | grep -q 'TrustAll'; then
+if grep -q 'TrustAll' <<< "$(grep -vE '^[[:space:]]*#' "$PACSTRAP_BIN")"; then
     echo "[FAIL] neos-pacstrap disables signature verification with TrustAll"; FAIL=1
 else
     echo "  [PASS] neos-pacstrap enforces package signature verification (no TrustAll)"

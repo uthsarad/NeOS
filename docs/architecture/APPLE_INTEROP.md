@@ -1,9 +1,10 @@
-# Apple & Cross-Device Interoperability (ZeroAir, Shairport Sync & iPhone Mirror)
+# Apple & Cross-Device Interoperability (ZeroAir, Shairport Sync, iPhone Mirror & NekoDrop)
 
 [← Documentation index](../README.md)
 
 NeOS ships an integrated suite of open-source wireless sharing, AirPlay audio, and
 iPhone screen-mirroring tools built on Linux-native PipeWire, Avahi, and systemd.
+NekoDrop is tracked separately as a Windows-only upstream and is not part of that suite.
 
 ## Components Overview
 
@@ -12,6 +13,14 @@ iPhone screen-mirroring tools built on Linux-native PipeWire, Avahi, and systemd
 | AirDrop / Android Quick Share file sharing | `neos-zeroair`, `neos-zeroair.service` (opt-in) | Merged from [`NimuthuGanegoda/ZeroAir`](https://github.com/NimuthuGanegoda/ZeroAir) into [`tools/zeroair/`](../../tools/zeroair/) & `/usr/share/neos/zeroair/` | [GPL-3.0](../../tools/zeroair/LICENSE) |
 | AirPlay 2 wireless audio receiver | `neos-shairport`, `shairport-sync.service` (user/system drop-in) | Arch `extra`: `shairport-sync`, `avahi`, `nss-mdns`, `nqptp` + `/etc/neos/shairport-sync.conf` | MIT / GPL-2.0 / LGPL-2.1 |
 | AirPlay iPhone screen mirroring + optional USB control | `neos-iphone-mirror`, Desktop menu launcher | Integrated from [`0xCodez/iphone-mirror-windows`](https://github.com/0xCodez/iphone-mirror-windows) into [`tools/iphone-mirror/`](../../tools/iphone-mirror/) & `/usr/share/neos/iphone-mirror/` | [GPL-3.0](../../tools/iphone-mirror/LICENSE) |
+| NekoDrop upstream tracking (not shipped) | None | Fetch-only tracking entry for [`zheznanohana/nekodrop`](https://github.com/zheznanohana/nekodrop); `tools/nekodrop/` is a reserved target path and is not checked out | GPL-2.0 |
+
+### NekoDrop boundary
+
+NekoDrop is a Windows-only project. NeOS has no maintained Linux/WSL runtime path
+for it, so the repository records its pinned upstream commit only: NekoDrop is not
+vendored, packaged into the ISO, launched, or supported as a NeOS feature. The
+`upstream-nekodrop` remote exists for fetch-only upstream tracking.
 
 ---
 

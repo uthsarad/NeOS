@@ -27,7 +27,7 @@ fi
 
 # 3. Verify help output
 HELP_OUT=$("$SCRIPT" --help)
-if echo "$HELP_OUT" | grep -q "NeOS Display & Input Synchronization Utility"; then
+if grep -q "NeOS Display & Input Synchronization Utility" <<< "$HELP_OUT"; then
     echo "  [PASS] $SCRIPT --help responds correctly"
 else
     echo "[FAIL] $SCRIPT --help output unexpected"
@@ -36,7 +36,7 @@ fi
 
 # 4. Verify headless / no DISPLAY graceful degradation
 NO_DISPLAY_OUT=$(DISPLAY="" "$SCRIPT" 2>&1 || true)
-if echo "$NO_DISPLAY_OUT" | grep -q "No active X11 DISPLAY found"; then
+if grep -q "No active X11 DISPLAY found" <<< "$NO_DISPLAY_OUT"; then
     echo "  [PASS] $SCRIPT handles headless environment gracefully"
 else
     echo "[FAIL] $SCRIPT failed headless handling"

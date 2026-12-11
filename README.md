@@ -64,6 +64,10 @@ deliberately leaves out:
   for wireless AirPlay screen mirroring with sound and optional USB control
   ([Apple & cross-device interop](docs/architecture/APPLE_INTEROP.md),
   [ZeroAir integration](docs/architecture/ZEROAIR_INTEGRATION.md)).
+- **NekoDrop upstream tracking only.** NeOS tracks a pinned commit of
+  [NekoDrop](https://github.com/zheznanohana/nekodrop) for upstream visibility, but
+  it remains Windows-only: NeOS has no maintained Linux/WSL runtime path, so the
+  project is not vendored or included in the ISO.
 - **Still your computer.** No account and no telemetry: crash reports are sent only
   if you opt in and confirm each one. Everything is standard Arch packages and
   configuration, so you can change anything.
@@ -163,9 +167,10 @@ Unattended installs are covered in [Assisted install](docs/user-guide/AUTOINSTAL
     fallback, XDG config paths, `QDesktopServices` log opening, and win32-scoped
     virtual-key shortcuts.
 - **Multi-feature upstream tracking:** [`tools/upstreams.json`](tools/upstreams.json)
-  and [`tools/neos-upstreams.sh`](tools/neos-upstreams.sh) track the pinned commit SHAs,
-  licenses, and applied patches for ZeroAir, iPhone Mirror, and Shairport Sync using
-  fetch-only `upstream-*` remotes (`pushurl = DISABLED`).
+  and [`tools/neos-upstreams.sh`](tools/neos-upstreams.sh) track pinned commit SHAs,
+  licenses, and applied patches for ZeroAir, iPhone Mirror, and Shairport Sync, plus
+  the fetch-only Windows NekoDrop project, using `upstream-*` remotes
+  (`pushurl = DISABLED`). NekoDrop is tracking-only, not shipped.
   See [Apple & cross-device interoperability](docs/architecture/APPLE_INTEROP.md) for
   full details, references, and firewall rules.
 

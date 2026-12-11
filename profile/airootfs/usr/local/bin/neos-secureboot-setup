@@ -91,7 +91,7 @@ detect_setup_mode() {
     # sbctl status output contains a line like:
     #   Setup Mode:   Enabled   (or Disabled)
     # We normalise to lowercase and grep for "setup mode" then "enabled".
-    if sbctl status 2>/dev/null | grep -i "setup mode" | grep -qi "enabled"; then
+    if grep -qi "enabled" <<< "$(sbctl status 2>/dev/null | grep -i "setup mode")"; then
         return 0
     fi
     return 1
