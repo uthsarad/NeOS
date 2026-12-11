@@ -13,8 +13,14 @@
 set -euo pipefail
 
 SERVICES="profile/airootfs/etc/calamares/modules/services-systemd.conf"
+SETTINGS="profile/airootfs/etc/calamares/settings.conf"
+DESKTOP_CHECK="profile/airootfs/etc/calamares/modules/desktop-check.conf"
+OVERLAY="profile/airootfs/etc/calamares/neos-overlay.txt"
+SYSTEMD_DIR="profile/airootfs/etc/systemd/system"
 THEME_DIR="profile/airootfs/usr/share/plymouth/themes/neos"
 SCRIPT="$THEME_DIR/neos.script"
+PLYMOUTH_DEFAULT="profile/airootfs/usr/share/plymouth/themes/default.plymouth"
+PLYMOUTH_CONF="profile/airootfs/etc/plymouth/plymouthd.conf"
 FAIL=0
 
 echo "Verifying graphical boot target + boot splash..."
@@ -34,6 +40,31 @@ if [[ "$SERVICES_CONTENT" =~ name:[[:space:]]*\"?sddm\"? ]]; then
     echo "PASS: sddm display manager is enabled"
 else
     echo "[FAIL] sddm is not enabled"; FAIL=1
+fi
+
+# The installed system must retain the graphical default and its display
+# manager, not just the live ISO's systemd wiring.
+INSTALLED_DEFAULT="$SYSTEMD_DIR/default.target"
+if [[ -L "$INSTALLED_DEFAULT" && "$(readlink "$INSTALLED_DEFAULT")" == *"graphical.target" ]] \
+    && grep -qxF "etc/systemd/system/default.target" "$OVERLAY"; then
+    echo "PASS: installed system defaults to graphical.target through the overlay"
+else
+    echo "[FAIL] installed system does not preserve graphical.target in the overlay"; FAIL=1
+fi
+
+if [[ "$SERVICES_CONTENT" == *$'- name: "sddm"\n    action: "enable"'* ]]; then
+    echo "PASS: Calamares enables SDDM on the installed system"
+else
+    echo "[FAIL] Calamares does not enable SDDM on the installed system"; FAIL=1
+fi
+
+if grep -Fq -- "- id:       desktopcheck" "$SETTINGS" \
+    && grep -Fq -- "- shellprocess@desktopcheck" "$SETTINGS" \
+    && grep -Fq 'systemctl get-default)\" = graphical.target' "$DESKTOP_CHECK" \
+    && grep -Fq 'systemctl is-enabled --quiet sddm.service' "$DESKTOP_CHECK"; then
+    echo "PASS: installer validates graphical target and SDDM before finishing"
+else
+    echo "[FAIL] installer does not validate the installed graphical desktop"; FAIL=1
 fi
 
 # Read script content once to avoid repeated fork/exec overhead for substring checks
@@ -71,6 +102,19 @@ if [[ -n "$(find "$THEME_DIR" -maxdepth 1 -name 'cat-*.png' -print -quit)" ]] ||
     echo "[FAIL] retired cat loader assets are back"; FAIL=1
 else
     echo "PASS: no cat loader assets"
+fi
+
+# Plymouth can otherwise fall back to an unrelated package/default splash
+# even when the NeOS script and assets exist in the image.
+if [[ -L "$PLYMOUTH_DEFAULT" && "$(readlink "$PLYMOUTH_DEFAULT")" == "neos/neos.plymouth" ]] \
+    && grep -qxF "Theme=neos" "$PLYMOUTH_CONF" \
+    && grep -qxF "usr/share/plymouth/themes/default.plymouth" "$OVERLAY" \
+    && grep -qxF "etc/plymouth/plymouthd.conf" "$OVERLAY" \
+    && grep -qxF "usr/share/plymouth/themes/neos/logo.png" "$OVERLAY" \
+    && grep -qxF "usr/share/plymouth/themes/neos/neos.script" "$OVERLAY"; then
+    echo "PASS: live and installed systems select the NeOS Plymouth splash"
+else
+    echo "[FAIL] NeOS Plymouth theme is not selected and preserved in the install overlay"; FAIL=1
 fi
 # Every image the script loads must exist in the theme directory.
 while IFS= read -r img; do

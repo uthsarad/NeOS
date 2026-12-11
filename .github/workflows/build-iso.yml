@@ -168,7 +168,24 @@ jobs:
           echo "=============================="
 
   vm-interaction:
-    if: github.event_name == 'workflow_dispatch' && inputs.vm_iso_run_id != ''
+    needs: [test, build]
+    if: >-
+      always() &&
+      (
+        (github.event_name == 'workflow_dispatch' && inputs.vm_iso_run_id != '') ||
+        (
+          needs.test.result == 'success' &&
+          needs.build.result == 'success' &&
+          (
+            github.event_name == 'push' ||
+            (github.event_name == 'pull_request' &&
+             github.event.pull_request.head.repo.full_name == github.repository) ||
+            (github.event_name == 'workflow_dispatch' &&
+             inputs.vm_iso_run_id == '' &&
+             contains(fromJSON('["refs/heads/main","refs/heads/testing"]'), github.ref))
+          )
+        )
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -179,11 +196,18 @@ jobs:
       - name: Install VM tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso python3-pil tesseract-ocr
       - name: Download existing test image
+        if: github.event_name == 'workflow_dispatch' && inputs.vm_iso_run_id != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.vm_iso_artifact }}
           run-id: ${{ inputs.vm_iso_run_id }}
           github-token: ${{ github.token }}
+          path: vm-input
+      - name: Download ISO built in this workflow
+        if: github.event_name != 'workflow_dispatch' || inputs.vm_iso_run_id == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ github.event_name == 'pull_request' && format('neos-pr-{0}-test-image', github.event.pull_request.number) || format('neos-release-{0}-{1}', github.run_id, github.run_attempt) }}
           path: vm-input
       - name: Verify image checksum
         working-directory: vm-input
@@ -599,7 +623,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: build
+    needs: [build, vm-interaction]
     if: github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/testing"]'), github.ref)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
