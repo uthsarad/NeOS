@@ -62,7 +62,7 @@ chmod 600 -- "$LOCK_FILE" 2>/dev/null || true
 exec 9> "$LOCK_FILE"
 if ! flock -n 9; then
     echo "Another instance of neos-autoupdate is already running." >&2
-    exit 1
+    exit 10
 fi
 
 log() {
@@ -119,7 +119,7 @@ Without it, NeOS cannot create safety snapshots to protect your system.
         local log_msg="INFO: 'snapper' utility is not installed. Automatic Btrfs pre/post snapshots are disabled, so the system update will be skipped to prevent unsafe upgrades without rollback protection. To enable automatic updates, please install 'snapper' and configure a root configuration."
         log "$log_msg"
         notify_users "$err_msg" "System Update Skipped" "dialog-information" "normal"
-        exit 0
+        exit 11
     fi
 
     local dependencies=("pacman" "df")
@@ -142,7 +142,7 @@ check_btrfs() {
     fstype=$(stat -f -c %T / || true)
     if [[ "$fstype" != "btrfs" ]]; then
         log "Auto-update skipped: Root filesystem is '$fstype'. Btrfs is required for safe rollback snapshots."
-        exit 0
+        exit 12
     fi
 }
 
@@ -171,7 +171,7 @@ Please free up some disk space to continue."
 perform_update() {
     if [[ -e /var/lib/pacman/db.lck ]]; then
         log "Info: Pacman database lock (/var/lib/pacman/db.lck) is active; skipping background update."
-        exit 0
+        exit 10
     fi
 
     if ! "$SNAPPER_BIN" --config=root list >/dev/null 2>&1; then
@@ -181,7 +181,7 @@ perform_update() {
 Verify /etc/snapper/configs/root and SNAPPER_CONFIGS=\"root\" in /etc/conf.d/snapper."
         log "Error: Snapper 'root' configuration is missing or inactive."
         notify_users "$cfg_msg" "System Update Skipped" "dialog-warning" "normal"
-        exit 1
+        exit 11
     fi
 
     log "Starting system update..."
@@ -189,11 +189,10 @@ Verify /etc/snapper/configs/root and SNAPPER_CONFIGS=\"root\" in /etc/conf.d/sna
     # Create pre-update snapshot
     local desc="Pre-update snapshot"
     local snap_id
-    snap_id=$("$SNAPPER_BIN" --config=root create --type pre --print-number --description "$desc" --cleanup-algorithm number --userdata "important=yes")
-    # Sentinel: Sanitize snap_id to prevent injection on subsequent calls
-    snap_id="${snap_id//[^0-9]/}"
-    if [[ -z "$snap_id" ]]; then
-        log "Error: Invalid or missing snapshot ID."
+    if ! snap_id=$("$SNAPPER_BIN" --config=root create --type pre --print-number --description "$desc" --cleanup-algorithm number --userdata "important=yes") ||
+        [[ ! $snap_id =~ ^[1-9][0-9]*$ ]]; then
+        log "Error: Could not confirm a valid pre-update snapshot."
+        notify_users "No packages changed. Check Snapper and available disk space."
         exit 1
     fi
 
@@ -202,11 +201,15 @@ Verify /etc/snapper/configs/root and SNAPPER_CONFIGS=\"root\" in /etc/conf.d/sna
     # Suppress duplicate pre/post snapshots from 49/99-neos-snapshot-*.hook
     # while neos-autoupdate.sh manages the paired pre/post snapshots directly.
     if NEOS_AUTOUPDATE_ACTIVE=1 "$PACMAN_BIN" -Syu --noconfirm >> "$LOG_FILE" 2>&1; then
+        if ! "$SNAPPER_BIN" --config=root create --type post --pre-number "$snap_id" --description "Post-update snapshot" --cleanup-algorithm number --userdata "important=yes"; then
+            local warning="Packages updated, but the post-update snapshot failed. Pre-update snapshot: $snap_id."
+            log "$warning"
+            notify_users "$warning" "Snapshot incomplete" "dialog-warning" "critical"
+            exit 13
+        fi
+        log "Created post-update snapshot linked to $snap_id"
         log "System update completed successfully."
         notify_users "Your system has been successfully updated to the latest version." "System Update Complete" "system-software-update" "normal"
-        # Create post-update snapshot
-        "$SNAPPER_BIN" --config=root create --type post --pre-number "$snap_id" --description "Post-update snapshot" --cleanup-algorithm number --userdata "important=yes"
-        log "Created post-update snapshot linked to $snap_id"
     else
         local err_msg="The system update encountered an error.
 

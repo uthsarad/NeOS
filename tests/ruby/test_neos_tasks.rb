@@ -14,6 +14,16 @@ class TestNeosTasks < Minitest::Test
     $stdout = @original_stdout
   end
 
+  def test_counts_only_executed_checks
+    Dir.mktmpdir do |dir|
+      Dir.mkdir(File.join(dir, 'tests'))
+      File.write(File.join(dir, 'tests/verify_fast.sh'), 'exit 0')
+      File.write(File.join(dir, 'tests/verify_iso_smoketest.sh'), 'exit 1')
+      assert Neos::Tasks.run_tests(dir)
+      assert_includes $stdout.string, 'passed: 1, skipped: 1'
+    end
+  end
+
   def test_audit_ownership_guard_success
     Dir.mktmpdir do |dir|
       rust_dir = File.join(dir, 'tools/neos-profile-audit/src')

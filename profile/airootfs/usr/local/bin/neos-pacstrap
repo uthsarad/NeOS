@@ -1,8 +1,8 @@
 #!/bin/bash
 # neos-pacstrap — NeOS netinstall backend with offline fallback.
 #
-# Invoked by the Calamares 'pacstrap' step (shellprocess, dontChroot) with the
-# target root mount point as $1.
+# Called with --preflight before partitioning, then with the target mount point
+# by the Calamares neospacstrap job.
 #
 # Hybrid install model:
 #   ONLINE:  Download fresh packages from internet mirrors (always latest).
@@ -18,13 +18,13 @@
 # at /neos/pkg/, mounted at /run/archiso/bootmnt/neos/pkg/ on the live ISO.
 set -euo pipefail
 
-ROOT="${1:?usage: neos-pacstrap <target-root>}"
+ROOT="${1:?usage: neos-pacstrap --preflight | <target-root>}"
 PKGLIST="/etc/calamares/neos-packages.txt"
 OVERLAY="/etc/calamares/neos-overlay.txt"
 
 log() { echo "neos-pacstrap: $*"; }
 
-if [[ ! -d "$ROOT" ]]; then
+if [[ "$ROOT" != --preflight && ! -d "$ROOT" ]]; then
     echo "neos-pacstrap: target root '$ROOT' is not a mounted directory" >&2
     exit 1
 fi
@@ -39,6 +39,58 @@ if [[ ${#PKGS[@]} -eq 0 ]]; then
     echo "neos-pacstrap: package list is empty" >&2
     exit 1
 fi
+
+# Run the same checks before partitioning and again before installing. Never
+# resolve against the live system's already-installed packages or sync DBs.
+fail() { echo "neos-pacstrap: $*" >&2; exit 1; }
+[[ -s "$OVERLAY" ]] || fail "Missing NeOS overlay manifest. Verify the installation medium."
+for required in etc/snapper/configs/root usr/local/bin/neos-rollback usr/local/bin/neos-autoupdate.sh \
+    etc/systemd/system/neos-autoupdate.{timer,service} usr/share/neos/snapshot-hook.sh usr/share/neos/hooks/{49-neos-snapshot-pre,99-neos-snapshot-post}.hook; do
+    grep -Fxq "$required" "$OVERLAY" || fail "Incomplete overlay manifest: $required missing"
+done
+while IFS= read -r entry; do
+    [[ -e "/$entry" || -L "/$entry" ]] || fail "Missing NeOS overlay file: $entry"
+done < "$OVERLAY"
+
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+LOCAL_REPO=/run/archiso/bootmnt/neos/pkg
+resolve_packages() {
+    local mode=$1 config=$2 db="$scratch/$1" package
+    mkdir -p "$db/cache" || return 1
+    local opts=(--config "$config" --dbpath "$db" --cachedir "$db/cache" --logfile "$db/log" --noconfirm)
+    timeout -k 5 120 pacman "${opts[@]}" -Sy || return 1
+    timeout -k 5 60 pacman "${opts[@]}" -Sp --print-format '%f' "${PKGS[@]}" > "$db/packages" || return 1
+    [[ -s "$db/packages" ]] || return 1
+    if [[ $mode == offline ]]; then
+        while IFS= read -r package; do
+            [[ -s "$LOCAL_REPO/$package" ]] || return 1
+        done < "$db/packages"
+    fi
+}
+
+if resolve_packages online /etc/pacman.conf; then
+    mode=online
+    config=/etc/pacman.conf
+elif [[ -s "$LOCAL_REPO/neos.db" ]]; then
+    {
+        echo "[options]"
+        grep -E '^(Architecture|ParallelDownloads|Color|VerbosePkgLists|CheckSpace)' /etc/pacman.conf 2>/dev/null || true
+        echo "SigLevel = Required DatabaseOptional"
+        echo "LocalFileSigLevel = Optional"
+        echo ""
+        echo "[neos]"
+        echo "SigLevel = Required DatabaseOptional"
+        echo "Server = file://${LOCAL_REPO}"
+    } > "$scratch/offline.conf"
+    mode=offline
+    config="$scratch/offline.conf"
+    resolve_packages offline "$config" || fail "Offline package repository incomplete. Connect to the internet or verify the ISO."
+else
+    fail "Cannot resolve packages from mirrors and no offline repository is available. Check the network and retry."
+fi
+log "Package source ready: $mode"
+if [[ $ROOT == --preflight ]]; then exit 0; fi
 
 # (1) Entropy: pacstrap -K generates a fresh pacman keyring inside the new root,
 # and gpg blocks on /dev/random until the kernel CRNG has enough entropy. On a
@@ -63,23 +115,6 @@ if [[ ! -s "$ROOT/etc/pacman.d/gnupg/trustdb.gpg" ]]; then
     log "🔑 initializing target pacman keyring..."
     pacman-key --gpgdir "$ROOT/etc/pacman.d/gnupg" --init 2>/dev/null || true
     pacman-key --gpgdir "$ROOT/etc/pacman.d/gnupg" --populate archlinux chaotic 2>/dev/null || true
-fi
-
-# ---- Detect the local ISO package repo (embedded by build.sh) --------------
-LOCAL_REPO=""
-ISO_MOUNT="/run/archiso/bootmnt"
-if [[ -d "$ISO_MOUNT/neos/pkg" ]] && [[ -n "$(ls -A "$ISO_MOUNT/neos/pkg"/*.pkg.tar.zst 2>/dev/null || true)" ]]; then
-    LOCAL_REPO="$ISO_MOUNT/neos/pkg"
-    log "📦 found local package repo at $LOCAL_REPO ($(find "$LOCAL_REPO" -name '*.pkg.tar.zst' 2>/dev/null | wc -l) packages)"
-fi
-
-# ---- Check network availability (fast timeout for offline detection) -------
-NET_AVAILABLE=0
-if timeout 5 curl -fsS --max-time 3 -o /dev/null https://geo.mirror.pkgbuild.com/ 2>/dev/null; then
-    NET_AVAILABLE=1
-    log "🌐 network is available — will download latest packages"
-else
-    log "🔌 no network detected"
 fi
 
 # ---- Helper: run pacstrap with retries --------------------------------
@@ -120,84 +155,8 @@ run_pacstrap_with_retry() {
     return 1
 }
 
-# ---- Helper: install from local ISO repo (no network needed) --------------
-do_offline_install() {
-    log "💾 installing ${#PKGS[@]} packages from local ISO repo at $LOCAL_REPO ..."
-    if [[ ! -f "$LOCAL_REPO/neos.db.tar.zst" && ! -f "$LOCAL_REPO/neos.db" ]]; then
-        echo "neos-pacstrap: local repo at $LOCAL_REPO is missing neos.db(.tar.zst)" >&2
-        return 1
-    fi
-    TMP_LOCAL=$(mktemp /tmp/neos-pacman-local-XXXXXX)
-    # Build a minimal pacman.conf whose section name [neos] matches the
-    # neos.db.tar.zst database generated by tools/gen-install-repo.sh, and
-    # enforce package signature verification (never TrustAll).
-    {
-        echo "[options]"
-        grep -E '^(Architecture|ParallelDownloads|Color|VerbosePkgLists|CheckSpace)' /etc/pacman.conf 2>/dev/null || true
-        echo "SigLevel = Required DatabaseOptional"
-        echo "LocalFileSigLevel = Optional"
-        echo ""
-        echo "[neos]"
-        echo "SigLevel = Required DatabaseOptional"
-        echo "Server = file://${LOCAL_REPO}"
-    } > "$TMP_LOCAL"
-    run_pacstrap_with_retry "$TMP_LOCAL" || {
-        status=$?
-        rm -f "$TMP_LOCAL"
-        log "offline install failed (exit $status)"
-        return "$status"
-    }
-    rm -f "$TMP_LOCAL"
-    log "✅ offline install complete"
-}
-
-# ---- Decide: online or offline install? UPFRONT (no mid-install fallback) --
-# We choose the mode before touching the target root. This avoids leaving
-# the target in a broken state from a partial install.
-if [[ -n "$LOCAL_REPO" ]]; then
-    # Local repo is available — use aggressive short timeout for network check
-    NET_TIMEOUT=3
-    NET_RETRIES=2
-else
-    # No local repo — be more patient waiting for network
-    NET_TIMEOUT=5
-    NET_RETRIES=12
-fi
-
-net_ok="$NET_AVAILABLE"
-if [[ "$net_ok" -eq 0 ]]; then
-    log "⏳ waiting for network to be fully up ..."
-    for _ in $(seq 1 "$NET_RETRIES"); do
-        if curl -fsS --max-time "$NET_TIMEOUT" -o /dev/null https://geo.mirror.pkgbuild.com/ 2>/dev/null; then
-            net_ok=1
-            break
-        fi
-        sleep 2
-    done
-fi
-
-if [[ "$net_ok" -eq 1 ]]; then
-    # ---- ONLINE: download fresh packages ----------------------------------
-    log "⬇️  online install — downloading latest ${#PKGS[@]} packages from internet..."
-    # Use ONLY the signed online repositories from /etc/pacman.conf so fresh
-    # mirror packages always win over static ISO copies.
-    TMP_PACMAN_CONF=$(mktemp /tmp/neos-pacman-conf-XXXXXX)
-    trap 'rm -f "$TMP_PACMAN_CONF"' EXIT
-    cp /etc/pacman.conf "$TMP_PACMAN_CONF"
-    if ! run_pacstrap_with_retry "$TMP_PACMAN_CONF"; then
-        echo "neos-pacstrap: online install failed after $PACSTRAP_RETRIES attempts — check internet connection and retry" >&2
-        exit 1
-    fi
-else
-    # ---- OFFLINE: install from local ISO repo ------------------------------
-    if [[ -z "$LOCAL_REPO" ]]; then
-        echo "neos-pacstrap: no network detected and no local package repo on the ISO." >&2
-        echo "neos-pacstrap: connect to the internet and retry the install." >&2
-        echo "neos-pacstrap: network checks exhausted (check cable/WiFi)" >&2
-        exit 1
-    fi
-    do_offline_install || exit 1
-fi
+log "$mode install — installing ${#PKGS[@]} packages"
+run_pacstrap_with_retry "$config" || fail "$mode install failed after $PACSTRAP_RETRIES attempts"
 
 # ---- Carry the NeOS repository configuration onto the installed system -----
 install -Dm644 /etc/pacman.conf "$ROOT/etc/pacman.conf"
@@ -208,32 +167,28 @@ for ml in neos-mirrorlist chaotic-mirrorlist mirrorlist; do
 done
 
 # ---- Apply the NeOS overlay (branding, Plymouth theme, wallpaper, etc.) ----
-if [[ -f "$OVERLAY" ]]; then
-    log "🎨 applying NeOS overlay onto $ROOT ..."
-    # `--no-implied-dirs` stops rsync from overwriting package-owned parent
-    # directory permissions/ownership on the target (e.g. /etc/polkit-1/rules.d
-    # 0750 root:polkitd or /etc/sudoers.d 0750 root:root).
-    rsync -a --no-implied-dirs --files-from="$OVERLAY" / "$ROOT/"
-    if [[ -d "$ROOT/etc/sudoers.d" ]]; then
-        chmod 0750 "$ROOT/etc/sudoers.d"
+log "🎨 applying NeOS overlay onto $ROOT ..."
+# `--no-implied-dirs` stops rsync from overwriting package-owned parent
+# directory permissions/ownership on the target (e.g. /etc/polkit-1/rules.d
+# 0750 root:polkitd or /etc/sudoers.d 0750 root:root).
+rsync -a --no-implied-dirs --files-from="$OVERLAY" / "$ROOT/"
+if [[ -d "$ROOT/etc/sudoers.d" ]]; then
+    chmod 0750 "$ROOT/etc/sudoers.d"
+fi
+if [[ -f "$ROOT/etc/sudoers.d/wheel" ]]; then
+    chmod 0440 "$ROOT/etc/sudoers.d/wheel"
+fi
+if [[ -d "$ROOT/etc/polkit-1/rules.d" ]]; then
+    chmod 0750 "$ROOT/etc/polkit-1/rules.d"
+    if chroot "$ROOT" getent group polkitd >/dev/null 2>&1; then
+        chroot "$ROOT" chown root:polkitd /etc/polkit-1/rules.d 2>/dev/null || true
     fi
-    if [[ -f "$ROOT/etc/sudoers.d/wheel" ]]; then
-        chmod 0440 "$ROOT/etc/sudoers.d/wheel"
-    fi
-    if [[ -d "$ROOT/etc/polkit-1/rules.d" ]]; then
-        chmod 0750 "$ROOT/etc/polkit-1/rules.d"
-        if chroot "$ROOT" getent group polkitd >/dev/null 2>&1; then
-            chroot "$ROOT" chown root:polkitd /etc/polkit-1/rules.d 2>/dev/null || true
-        fi
-    fi
-    if [[ -d "$ROOT/etc/snapper/configs" ]]; then
-        chmod 0750 "$ROOT/etc/snapper/configs"
-    fi
-    if [[ -f "$ROOT/etc/snapper/configs/root" ]]; then
-        chmod 0640 "$ROOT/etc/snapper/configs/root"
-    fi
-else
-    echo "neos-pacstrap: ⚠️  WARNING — overlay manifest '$OVERLAY' missing; installed system will lack NeOS branding" >&2
+fi
+if [[ -d "$ROOT/etc/snapper/configs" ]]; then
+    chmod 0750 "$ROOT/etc/snapper/configs"
+fi
+if [[ -f "$ROOT/etc/snapper/configs/root" ]]; then
+    chmod 0640 "$ROOT/etc/snapper/configs/root"
 fi
 
 # ---- Keep the screen reader on for people who installed with it -----------

@@ -4,6 +4,8 @@ ConditionPathExists=!/run/archiso
 
 [Service]
 Type=oneshot
+# Busy, Snapper unavailable, non-Btrfs: no transaction was attempted.
+SuccessExitStatus=10 11 12
 Environment=LC_ALL=C
 ExecStart=/usr/local/bin/neos-autoupdate.sh
 # System-wide package upgrades (`pacman -Syu` + libalpm hooks + `snapper`) must

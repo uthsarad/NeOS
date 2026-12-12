@@ -108,3 +108,24 @@ if [[ -e "$REPO_DIR/zzz-stale-package-1.0-1-x86_64.pkg.tar.zst" ]]; then
 fi
 
 echo "[PASS] Offline install-repo generator exercised successfully."
+
+# The Arch CI container runs as root. Exercise actual pacman sync and resolution
+# against the generated file: repo, with isolated databases and no online mirror.
+if (( EUID == 0 )); then
+    printf '%s\n' "$FIRST_PKG" > "$WORK/fixture-packages"
+    # Keep $PWD and $entry literal for expansion by the test copy.
+    # shellcheck disable=SC2016
+    sed -e "s|^PKGLIST=.*|PKGLIST=\"$WORK/fixture-packages\"|" \
+        -e "s|^OVERLAY=.*|OVERLAY=\"$PWD/profile/airootfs/etc/calamares/neos-overlay.txt\"|" \
+        -e "s|^LOCAL_REPO=.*|LOCAL_REPO=\"$REPO_DIR\"|" \
+        -e 's|"/$entry"|"$PWD/profile/airootfs/$entry"|g' \
+        -e 's|^if resolve_packages online .*; then|if false; then|' \
+        profile/airootfs/usr/local/bin/neos-pacstrap > "$WORK/preflight"
+    bash "$WORK/preflight" --preflight
+    rm "$REPO_DIR/${FIRST_PKG}-1.0-1-any.pkg.tar.zst"
+    if bash "$WORK/preflight" --preflight; then
+        echo '[FAIL] Preflight accepted a database with missing package files'
+        exit 1
+    fi
+    echo '[PASS] Offline package resolution and missing archive refusal'
+fi

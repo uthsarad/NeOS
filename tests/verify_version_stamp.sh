@@ -39,7 +39,6 @@ for entry in \
     "profile/airootfs/etc/os-release|^VERSION=\"([^\"]+)\"" \
     "tools/NeosDiagnostics/NeosDiagnostics.csproj|<Version>([^<]+)</Version>" \
     "tools/neosctl/main.go|Version[[:space:]]*=[[:space:]]*\"([^\"]+)\"" \
-    "tools/neos_tasks.rb|VERSION[[:space:]]*=[[:space:]]*'([^']+)'" \
     "tools/NeosDiagnostics/SecurityInspector.cs|PlatformVersion[^\"]*\"([^\"]+)\""; do
     file="${entry%%|*}"
     pattern="${entry#*|}"
@@ -53,6 +52,10 @@ for entry in \
 done
 if (( FAIL )); then
     exit 1
+fi
+
+if command -v ruby >/dev/null; then
+    ruby -r ./tools/neos_tasks.rb -e 'abort "Ruby version mismatch" unless Neos::Tasks::VERSION == ARGV.first' "$VER"
 fi
 
 # PRETTY_NAME is what "About this System" and the website show:

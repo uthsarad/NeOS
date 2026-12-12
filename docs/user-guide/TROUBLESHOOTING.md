@@ -41,9 +41,12 @@ it contains your hostname, user name and disk layout.
 ## Snapshot Rollback
 
 ### How to rollback to a previous snapshot
-NeOS takes a Btrfs snapshot before and after every package transaction (including
-automatic updates) and hourly timeline snapshots. Your home folder is a separate
-subvolume and is never rolled back.
+Automatic updates require a pre-update snapshot. Manual transactions can
+continue with a warning if Snapper fails. If the post-update snapshot failed,
+packages have already changed; look for the pre-update number in
+`/var/log/neos-autoupdate.log`. For manual operations check
+`journalctl -t neos-snapshot`. Confirm the snapshot exists before relying on it. Your home
+folder is on a separate subvolume and is not rolled back.
 
 **If the system still starts:** open **NeOS Operations Hub → System Snapshot &
 Rollback**, note the number of the snapshot from before the problem, enter it and
@@ -67,6 +70,31 @@ longer need it.
 
 > Do not use `snapper rollback` on NeOS. It switches the Btrfs default
 > subvolume, but NeOS mounts the root subvolume by name, so it has no effect.
+
+### Interrupted rollback or missing snapshot menu
+
+Rollback stages a writable snapshot, then exchanges it with `@` in one
+operation. After an interruption, `@.pre-rollback-*` could be the **staged
+replacement** or the **previous root**. Do not delete either based on its name.
+Check `journalctl -t neos-rollback`, `findmnt /` and `sudo neos-rollback --list`.
+When free space is low, check `sudo btrfs filesystem usage /` before retrying.
+
+If GRUB cannot boot the installed system or a snapshot, boot the live USB.
+Identify the installed Btrfs filesystem with `lsblk -f`. For an unlocked
+volume, substitute its actual device path below. Inspect it read-only:
+
+```bash
+sudo mkdir -p /mnt/neos-inspect
+sudo mount -o ro,nologreplay,subvolid=5 /dev/DEVICE /mnt/neos-inspect
+sudo btrfs subvolume list /mnt/neos-inspect
+sudo ls -la /mnt/neos-inspect
+sudo umount /mnt/neos-inspect
+```
+
+If `@` is missing, the machine cannot boot its normal root. Back up important
+data and get help identifying the correct root and snapshot **before** making
+any changes. Do not reinstall over the disk, delete saved roots, or change the
+Btrfs default subvolume as a substitute for restoring `@`.
 
 ## Driver Issues
 

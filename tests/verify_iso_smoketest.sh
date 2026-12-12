@@ -54,7 +54,12 @@ if [[ ! -d "$OUT_DIR" ]]; then
 fi
 
 shopt -s nullglob
-files=("$OUT_DIR"/*.iso)
+if (( $# )); then
+    [[ -s $1 ]] || { echo "[FAIL] Missing staged ISO: $1"; exit 1; }
+    files=("$1")
+else
+    files=("$OUT_DIR"/*.iso)
+fi
 ISO_COUNT=${#files[@]}
 
 if [[ "$ISO_COUNT" -eq 0 ]]; then

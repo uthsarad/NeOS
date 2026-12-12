@@ -41,10 +41,10 @@ deliberately leaves out:
   graphics; virtual machines, Safe Graphics and other display drivers fall back to
   Xfce on X11 automatically
   ([choosing a session](docs/user-guide/TROUBLESHOOTING.md#choosing-wayland-or-x11)).
-- **Updates you can undo.** The root filesystem is Btrfs. Snapper takes a snapshot
-  before and after every package transaction, and each snapshot appears in the GRUB
-  menu, so a system that no longer reaches the desktop can be booted from its last
-  good state and rolled back.
+- **Updates you can undo.** The root filesystem is Btrfs. Automatic updates require a
+  pre-update snapshot. Manual package operations request snapshots too, but can
+  continue with a warning if Snapper fails. Boot a known-good snapshot from the
+  GRUB menu to recover a system that no longer reaches the desktop.
 - **Hands-off maintenance.** `neos-autoupdate` checks for updates every day, refuses
   to run without snapshot protection or enough free disk space, and tells you on the
   desktop when an update succeeded or failed.
@@ -106,7 +106,9 @@ disk (SSD recommended; snapshots need room) and a USB stick of 8 GB or more.
 
 The published ISOs install their packages from the network, so keep the machine
 online during installation. An ISO you build yourself with `sudo ./build.sh` embeds an
-offline package repository and installs without a connection.
+offline package repository and installs without a connection. Calamares checks
+package resolution and required NeOS files before partitioning. Use Btrfs for
+the root and keep `/boot` inside it (the EFI partition goes at `/boot/efi`).
 
 The boot menu also offers **Copy to RAM**, **Safe Graphics** (for GPUs that show a
 black screen) and **Screen Reader**, which starts with speech on: espeakup on the
@@ -208,8 +210,8 @@ Every push to `testing` builds an ISO in GitHub Actions and runs:
 - a boot test of the finished ISO in QEMU under both BIOS and UEFI, which fails unless
   the live desktop actually starts and draws a non-blank screen.
 
-CI cannot click through an interactive install, so installs on real hardware and in
-virtual machines remain the final check before a build is recommended.
+The CI interaction test stops at the installer welcome page. For a complete
+installation, first boot and rollback check, follow the [interactive VM test](docs/development/QUICKSTART.md#build-and-installed-system-test).
 
 Run `python tools/audit.py` from Windows (WSL required), or
 `python3 tools/audit.py --snapshot` on Linux, for a repeatable audit with
