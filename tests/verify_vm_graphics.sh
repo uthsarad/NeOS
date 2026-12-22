@@ -162,5 +162,12 @@ if sys.argv[1:] == ["settle", "--timeout=5"]:
         assert all(command[0] == "settle" for command in calls(root))
         print(f"[PASS] {name}: refuses writes through a symlink")
 
+# The vendor DDX is what makes Xorg usable on a bound vmwgfx adapter; without
+# it SDDM can fail to start and the live medium falls back to a TTY.
+for manifest in ("profile/packages.x86_64",
+                 "profile/airootfs/etc/calamares/neos-packages.txt"):
+    assert "xf86-video-vmware" in Path(manifest).read_text().splitlines(), manifest
+print("[PASS] VMware Xorg driver ships on the live and installed systems")
+
 print("[PASS] VM graphics fallback verified")
 PY
