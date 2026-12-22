@@ -23,6 +23,14 @@ desktop_ready() {
     return 1
 }
 
+console_message() {
+    local device
+    for device in /dev/tty1 /dev/console; do
+        [[ -w "$device" ]] || continue
+        printf '\n%s\n' "$*" > "$device" || true
+    done
+}
+
 for ((attempt = 0; attempt < 90; attempt++)); do
     if desktop_ready; then
         echo 'NeOS live desktop session ready'
@@ -34,6 +42,13 @@ for ((attempt = 0; attempt < 90; attempt++)); do
     sleep 2
 done
 
+# Only write to the console when SDDM is not holding it; a live greeter should
+# not be garbled by the diagnostic. The TTY login still prints /etc/issue.
+if ! systemctl is-active --quiet sddm.service 2>/dev/null; then
+    console_message 'NeOS could not start the graphical live desktop within 180 seconds.
+Run "neos-doctor" and "journalctl -b -u sddm -u neos-session-select" for details.
+Reboot and choose "NeOS (Safe Graphics)" from the boot menu.'
+fi
 echo 'NeOS live desktop did not start within 180 seconds' >&2
 journalctl -b -u sddm -u neos-liveuser-setup -u neos-session-select --no-pager -n 80 >&2 || true
 exit 1

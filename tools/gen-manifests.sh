@@ -96,7 +96,6 @@ echo "Generating NeOS overlay manifest -> $NETINSTALL_OVERLAY"
     -e '^usr/local/bin/neos-autoinstall$' \
     -e '^etc/xdg/autostart/neos-autoinstall\.desktop$' \
     -e '^etc/systemd/system/getty@tty1\.service\.d/' \
-    -e '^etc/systemd/system/display-manager\.service$' \
     -e '^etc/systemd/system/neos-liveuser-setup\.service$' \
     -e '^etc/systemd/system/systemd-firstboot\.service$' \
     -e '^etc/sddm\.conf\.d/autologin\.conf$' \

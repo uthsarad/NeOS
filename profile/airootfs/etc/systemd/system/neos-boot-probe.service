@@ -8,10 +8,14 @@ After=sddm.service neos-liveuser-setup.service
 Wants=sddm.service
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+# A verification probe must never hold graphical.target (and therefore
+# plymouth-quit-wait) open. A oneshot here made a failed desktop keep the boot
+# splash on screen for the probe's full timeout. A simple service is considered
+# started immediately; it keeps polling in the background and exits when done.
+Type=simple
 # Hardened like every other NeOS unit (tests/verify_service_hardening.sh).
-# /dev is not covered by ProtectSystem, so writing the serial marker still works.
+# /dev is not covered by ProtectSystem, so writing the serial marker and the
+# console diagnostic still works.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

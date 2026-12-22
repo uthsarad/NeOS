@@ -1,6 +1,7 @@
 etc/NetworkManager/conf.d/wifi_backend.conf
 etc/conf.d/snapper
 etc/default/grub
+etc/issue
 etc/mkinitcpio.conf.d/neos-snapshot-boot.conf
 etc/modules-load.d/neos-networking.conf
 etc/modules-load.d/neos-vm.conf
@@ -31,6 +32,7 @@ etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service
 etc/systemd/system/dbus-org.freedesktop.resolve1.service
 etc/systemd/system/dbus-org.freedesktop.timesync1.service
 etc/systemd/system/default.target
+etc/systemd/system/display-manager.service
 etc/systemd/system/docker.service.d/no-block-boot.conf
 etc/systemd/system/emergency.service.d/10-neos-sulogin.conf
 etc/systemd/system/neos-accessibility.service
@@ -44,6 +46,7 @@ etc/systemd/system/plocate-updatedb.service.d/ac-only.conf
 etc/systemd/system/qemu-guest-agent.service.d/10-neos-vm-only.conf
 etc/systemd/system/rescue.service.d/10-neos-sulogin.conf
 etc/systemd/system/sddm.service.d/10-software-greeter.conf
+etc/systemd/system/sddm.service.d/30-neos-start-limit.conf
 etc/systemd/system/shairport-sync.service.d/10-neos.conf
 etc/systemd/system/spice-vdagentd.service.d/10-neos-vm-only.conf
 etc/systemd/system/user@.service.d/10-faster-shutdown.conf

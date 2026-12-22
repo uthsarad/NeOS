@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The live boot probe no longer holds `graphical.target` (and `plymouth-quit-wait`) open while it waits for the desktop, so a failed graphical start shows the console diagnostic instead of leaving the boot splash frozen for the full probe timeout.
+- The installed-system overlay now always carries the `display-manager.service` alias, so `graphical.target` still starts SDDM if Calamares' service-enablement step is skipped.
+- SDDM now retries a late virtual-machine display seat (five attempts, 2s apart) instead of exhausting upstream's two-attempt limit and leaving the rest of the boot on tty1.
+- A text-console boot now prints actionable recovery guidance (via `/etc/issue` and the live probe's tty1 message) instead of a bare login prompt, and the troubleshooting guide documents the `neos-doctor`/Safe Graphics/snapshot recovery paths.
+
 ## [2026.12.12] - 2026-12-12
 
 ### Fixed

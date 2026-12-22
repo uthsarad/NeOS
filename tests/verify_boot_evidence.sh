@@ -70,6 +70,16 @@ else
     FAIL=1
 fi
 
+# A oneshot probe is part of graphical.target's start job: a failed desktop
+# would hold the target (and plymouth-quit-wait) for the whole timeout, leaving
+# the boot splash frozen instead of showing the TTY diagnostic.
+if grep -qx 'Type=simple' "$PROBE_UNIT" && ! grep -q '^RemainAfterExit=yes' "$PROBE_UNIT"; then
+    echo "  [PASS] probe runs in the background and does not gate graphical.target"
+else
+    echo "[FAIL] $PROBE_UNIT must use Type=simple without RemainAfterExit so a failed desktop cannot hold graphical.target"
+    FAIL=1
+fi
+
 # 3. Serial console on every live ISO boot entry, so the smoke test actually
 #    receives guest output (BIOS/syslinux and UEFI/GRUB paths alike).
 for cfg in "$SYSLINUX_CFG" "$GRUB_CFG"; do

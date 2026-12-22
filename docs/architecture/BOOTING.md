@@ -31,7 +31,11 @@ Entries (BIOS and UEFI share the same set):
 | **Reboot** / **Power Off** | Leave the boot menu without booting. (BIOS also offers **Boot existing OS**.) |
 
 Every live entry passes `console=tty0 console=ttyS0,115200` so CI's QEMU smoke
-test can read the `NEOS-BOOT-OK` marker from `neos-boot-probe.service`.
+test can read the `NEOS-BOOT-OK` marker from `neos-boot-probe.service`. The probe
+runs as a background service, not a oneshot job in `graphical.target`: a failed
+desktop must not hold the target (and the boot splash) open for the probe
+timeout. When it does fail, it writes the recovery steps to tty1 as well as the
+serial console.
 
 ## BIOS Booting (Syslinux)
 

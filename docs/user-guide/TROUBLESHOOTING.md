@@ -19,6 +19,22 @@ Building the ISO requires root privileges. Ensure you are running `mkarchiso` wi
 - Try a different USB port or write the ISO to a different USB drive.
 - Verify the ISO checksum.
 
+### Boots to a text login (tty1) instead of the desktop
+A text login means the display manager did not take over the console. The
+console prints a short recovery banner before the login prompt.
+
+- Log in and run `neos-doctor`. It reports `graphical.target`, `sddm`, failed
+  units and the installer log path.
+- Read the display manager's own log:
+  `journalctl -b -u sddm -u neos-session-select --no-pager`.
+- On the live medium, reboot and choose **NeOS (Safe Graphics)** from the boot
+  menu. This forces X11 and software rendering.
+- On an installed system, choose a working snapshot in the GRUB menu. If GRUB
+  is also broken, boot the live medium and run `sudo neos-rollback <number>`.
+- If the boot splash is the old cartoon cat, the machine is booting an ISO from
+  before the NeOS logo/dots splash was introduced. Download the current release
+  and verify its checksum instead of reusing an older stick.
+
 ## Installer Problems
 
 ### Finding the installer log
