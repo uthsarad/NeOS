@@ -53,10 +53,10 @@ chvt "$VT" 2>/dev/null || true
 # which a systemd service has no controlling terminal to satisfy.
 XAUTH="/run/neos-live-fallback.Xauthority"
 rm -f "$XAUTH"
-xauth -f "$XAUTH" add :0 . "$(mcookie)"
+/usr/bin/xauth -f "$XAUTH" add :0 . "$(/usr/bin/mcookie)"
 chown "$LOGIN_USER":users "$XAUTH"
 chmod 0600 "$XAUTH"
 
-exec xinit /bin/su -s /bin/bash - "$LOGIN_USER" -c \
-    "XDG_RUNTIME_DIR=/run/user/${UID_NUM} XDG_SESSION_TYPE=x11 DISPLAY=:0 XAUTHORITY=${XAUTH} exec dbus-run-session -- /usr/bin/startxfce4" \
+exec /usr/bin/xinit /bin/su -s /bin/bash - "$LOGIN_USER" -c \
+    "XDG_RUNTIME_DIR=/run/user/${UID_NUM} XDG_SESSION_TYPE=x11 DISPLAY=:0 XAUTHORITY=${XAUTH} exec /usr/bin/dbus-run-session -- /usr/bin/startxfce4" \
     -- /usr/bin/Xorg :0 vt"${VT}" -auth "$XAUTH" -nolisten tcp
