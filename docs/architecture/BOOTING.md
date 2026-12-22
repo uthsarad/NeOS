@@ -57,6 +57,10 @@ The BIOS boot process is handled by Syslinux in `profile/syslinux/`:
    (`xfce`) in VMs, with `nomodeset` (Safe Graphics) and on other drivers.
    SDDM then autologs in `liveuser` to that session.
    `neos.session=wayland|x11` on the kernel command line overrides the choice.
+   If SDDM cannot produce either a greeter or a graphical `liveuser` session
+   within 45 seconds, `neos-live-fallback.service` stops it and starts Xfce on
+   X11 directly on tty7, so the live medium still offers Try / Install instead
+   of dropping to a tty1 login prompt. The fallback is live-only.
 3. If a volume labelled `cidata` / `NEOSCIDATA` is present,
    `neos-autoinstall` may auto-launch Calamares with identity pre-filled
    (partitioning is still confirmed) — see

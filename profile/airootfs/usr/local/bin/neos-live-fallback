@@ -1,0 +1,62 @@
+#!/bin/bash
+# neos-live-fallback — last resort for the live medium.
+#
+# SDDM is the primary path. If it cannot produce either a greeter or a
+# graphical liveuser session within the grace period, start Xfce on X11
+# directly on a spare VT so the live medium is still usable for Try/Install.
+set -euo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+GRACE="${NEOS_LIVE_FALLBACK_GRACE:-45}"
+LOGIN_USER="${NEOS_LIVE_FALLBACK_USER:-liveuser}"
+VT="${NEOS_LIVE_FALLBACK_VT:-7}"
+
+session_ready() {
+    local session rest name active type
+    while read -r session rest; do
+        [[ -n "$session" ]] || continue
+        name="$(loginctl show-session "$session" -p Name --value 2>/dev/null || true)"
+        [[ "$name" == "$LOGIN_USER" ]] || continue
+        active="$(loginctl show-session "$session" -p Active --value 2>/dev/null || true)"
+        [[ "$active" == yes ]] || continue
+        type="$(loginctl show-session "$session" -p Type --value 2>/dev/null || true)"
+        case "$type" in
+            x11|wayland) return 0 ;;
+        esac
+    done < <(loginctl list-sessions --no-legend --no-pager 2>/dev/null || true)
+    return 1
+}
+
+greeter_ready() {
+    systemctl is-active --quiet sddm.service 2>/dev/null || return 1
+    pgrep -f 'sddm-greeter' >/dev/null 2>&1
+}
+
+for ((elapsed = 0; elapsed < GRACE; elapsed += 2)); do
+    if session_ready || greeter_ready; then
+        exit 0
+    fi
+    sleep 2
+done
+
+echo "NeOS live fallback: SDDM did not start a usable display; starting Xfce on tty${VT}" >&2
+# SDDM may still hold the DRM device or the VT even though no greeter is up.
+systemctl stop sddm.service 2>/dev/null || true
+sleep 2
+
+UID_NUM="$(id -u "$LOGIN_USER")"
+install -d -o "$LOGIN_USER" -g users -m 0700 "/run/user/${UID_NUM}"
+chvt "$VT" 2>/dev/null || true
+
+# Run Xorg as root through xinit (the display-manager path), then drop to the
+# live user for the session. This avoids Xorg.wrap's console-user restriction,
+# which a systemd service has no controlling terminal to satisfy.
+XAUTH="/run/neos-live-fallback.Xauthority"
+rm -f "$XAUTH"
+/usr/bin/xauth -f "$XAUTH" add :0 . "$(/usr/bin/mcookie)"
+chown "$LOGIN_USER":users "$XAUTH"
+chmod 0600 "$XAUTH"
+
+exec /usr/bin/xinit /bin/su -s /bin/bash - "$LOGIN_USER" -c \
+    "XDG_RUNTIME_DIR=/run/user/${UID_NUM} XDG_SESSION_TYPE=x11 DISPLAY=:0 XAUTHORITY=${XAUTH} exec /usr/bin/dbus-run-session -- /usr/bin/startxfce4" \
+    -- /usr/bin/Xorg :0 vt"${VT}" -auth "$XAUTH" -nolisten tcp

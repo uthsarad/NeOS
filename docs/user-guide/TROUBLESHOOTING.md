@@ -27,6 +27,10 @@ console prints a short recovery banner before the login prompt.
   units and the installer log path.
 - Read the display manager's own log:
   `journalctl -b -u sddm -u neos-session-select --no-pager`.
+- On the live medium, wait up to 45 seconds: `neos-live-fallback` starts Xfce
+  on tty7 if SDDM cannot produce a greeter or session. Check
+  `journalctl -b -u neos-live-fallback --no-pager` and switch to tty7 with
+  Ctrl+Alt+F7.
 - On the live medium, reboot and choose **NeOS (Safe Graphics)** from the boot
   menu. This forces X11 and software rendering.
 - On an installed system, choose a working snapshot in the GRUB menu. If GRUB

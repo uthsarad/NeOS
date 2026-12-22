@@ -68,6 +68,11 @@ if grep -q "User=liveuser" "$AUTOLOGIN" && grep -qx "Session=xfce" "$AUTOLOGIN";
 else
     echo "[FAIL] $AUTOLOGIN must set User=liveuser and Session=xfce"; FAIL=1
 fi
+if grep -qx 'Relogin=true' "$AUTOLOGIN"; then
+    echo "[PASS] SDDM returns to the greeter if the live session crashes"
+else
+    echo "[FAIL] $AUTOLOGIN must set Relogin=true so a crashed session does not leave tty1"; FAIL=1
+fi
 
 # 4. customize_airootfs.sh must exist — this script pre-creates liveuser
 #    inside the archiso chroot at build time so the user is baked into the
@@ -89,11 +94,43 @@ else
     echo "[FAIL] neos-liveuser-setup.service missing Before=sddm.service"; FAIL=1
 fi
 
-# SDDM must pull in the live account setup even when started directly.
+# SDDM must pull in the live account setup even when started directly, but a
+# runtime setup failure must not take the display manager down with it.
 DROPIN="$SYSDIR/sddm.service.d/20-live-session.conf"
-grep -qx 'Requires=neos-liveuser-setup.service' "$DROPIN"
+if grep -qx 'Wants=neos-liveuser-setup.service' "$DROPIN" \
+    && ! grep -qx 'Requires=neos-liveuser-setup.service' "$DROPIN"; then
+    echo "[PASS] live SDDM wants (but does not require) persistent account setup"
+else
+    echo "[FAIL] $DROPIN must use Wants=, not Requires=, for neos-liveuser-setup.service"; FAIL=1
+fi
 grep -qx 'RemainAfterExit=yes' "$SERVICE"
-echo "[PASS] live SDDM requires persistent account setup"
+echo "[PASS] live account setup remains a persistent oneshot"
+
+# 6. A live-only fallback must start Xfce if SDDM never produces a display.
+FALLBACK_SERVICE="$SYSDIR/neos-live-fallback.service"
+FALLBACK_WANT="$SYSDIR/graphical.target.wants/neos-live-fallback.service"
+FALLBACK_SCRIPT="profile/airootfs/usr/local/bin/neos-live-fallback"
+if [[ -f "$FALLBACK_SERVICE" && -L "$FALLBACK_WANT" && -x "$FALLBACK_SCRIPT" ]] \
+    && grep -qx 'Type=simple' "$FALLBACK_SERVICE" \
+    && grep -qx 'After=sddm.service neos-liveuser-setup.service' "$FALLBACK_SERVICE" \
+    && grep -qx 'WantedBy=graphical.target' "$FALLBACK_SERVICE" \
+    && grep -q 'startxfce4' "$FALLBACK_SCRIPT"; then
+    echo "[PASS] live graphical fallback starts Xfce when SDDM cannot"
+else
+    echo "[FAIL] live graphical fallback is missing or not wired into graphical.target"; FAIL=1
+fi
+if grep -q 'neos-live-fallback' tools/gen-manifests.sh; then
+    echo "[PASS] live graphical fallback is excluded from installed systems"
+else
+    echo "[FAIL] tools/gen-manifests.sh does not exclude the live fallback"; FAIL=1
+fi
+for pkg in xorg-xauth xorg-xinit; do
+    if grep -qx "$pkg" profile/packages.x86_64; then
+        echo "  [PASS] live image ships $pkg for the X11 fallback"
+    else
+        echo "[FAIL] live image is missing $pkg for the X11 fallback"; FAIL=1
+    fi
+done
 
 # Keep both explicit live-session choices and Calamares' final install prompt.
 WELCOME_APP="profile/airootfs/usr/local/bin/neos-welcome-app"

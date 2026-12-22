@@ -92,6 +92,8 @@ echo "Generating NeOS overlay manifest -> $NETINSTALL_OVERLAY"
     -e '^etc/systemd/system/[^/]+\.target\.wants/' \
     -e '^etc/systemd/system/neos-boot-probe\.service$' \
     -e '^usr/local/bin/neos-boot-probe$' \
+    -e '^etc/systemd/system/neos-live-fallback\.service$' \
+    -e '^usr/local/bin/neos-live-fallback$' \
     -e '^etc/systemd/system/sddm\.service\.d/20-live-session\.conf$' \
     -e '^usr/local/bin/neos-autoinstall$' \
     -e '^etc/xdg/autostart/neos-autoinstall\.desktop$' \
