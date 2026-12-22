@@ -1,0 +1,5 @@
+---
+type: job
+name: neospreflight
+interface: python
+script: main.py

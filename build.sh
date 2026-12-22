@@ -46,10 +46,7 @@ _error_handler() {
     local err=$1
     local line=$2
     local cmd="${BASH_COMMAND//[^[:print:]]/}"
-    # Do not leave build scratch inside the git-tracked tree (reports/v2026.09.18
-    # M8): the offline repo and a half-written temporary ISO are both rebuilt
-    # from scratch on the next run.
-    rm -f "${TMP_ISO:-}" 2>/dev/null || true
+    # The EXIT trap handles the per-build staging directory.
     rm -rf "${REPO_ROOT:-.}/profile/install-repo" 2>/dev/null || true
     printf -- "\n\\e[1m\\e[31m================================================================================\\e[0m\n\\e[1m\\e[31m[CRITICAL] SCRIPT FAILURE: %s\\e[0m\n\\e[1m\\e[31m================================================================================\\e[0m\n\\e[1m\\e[36mDIAGNOSTICS:\\e[0m\n  • Failed Command: \"%s\"\n  • File / Line:    %s:%s\n  • Exit Status:    %s\n\n\\e[1m\\e[36mACTIONABLE STEPS:\\e[0m\n  1. Inspect the system journal for detailed logs:\n     \\e[1mjournalctl -t neos-%s -n 50 --no-pager\\e[0m\n  2. Verify system state, permissions, and script configuration.\n\\e[1m\\e[31m================================================================================\\e[0m\n\n" "$SCRIPT_NAME" "$cmd" "$SCRIPT_NAME" "$line" "$err" "$SCRIPT_NAME" >&2 || true
     logger -t "neos-$SCRIPT_NAME" "CRITICAL: Script failed at line $line (Exit Code $err). Command: \"$cmd\". Please review the system journal." || true
@@ -90,6 +87,12 @@ if ! command -v zstd &> /dev/null; then
     exit 1
 fi
 
+if [[ $OFFLINE_REPO == true ]]; then
+    for tool in xorriso bsdtar repo-add; do
+        command -v "$tool" >/dev/null || { echo "Offline build requires $tool" >&2; exit 1; }
+    done
+fi
+
 # Configuration
 PROFILE_DIR="profile"
 WORK_DIR="work"
@@ -102,10 +105,8 @@ if [ -d "$WORK_DIR" ]; then
         echo "Running in CI mode. Removing $WORK_DIR..."
         rm -rf -- "$WORK_DIR"
     elif [[ ! -t 0 ]]; then
-        # No TTY (e.g. piped/automated invocation): a bare `read` would hit EOF
-        # and abort the whole build through the ERR trap. Skip the prompt and
-        # keep the existing directory instead.
-        echo "Not running interactively: keeping the existing $WORK_DIR (pass --ci to remove it)."
+        echo "Stale $WORK_DIR: run interactively or pass --ci to clean it before building." >&2
+        exit 1
     else
         read -p "Clean work directory before building? (y/N) " -n 1 -r
         echo
@@ -239,15 +240,26 @@ bash tools/gen-manifests.sh "$REPO_ROOT"
 # did exactly this; build.sh never had it, so the developer path aborted at the
 # end of every successful build and nobody noticed because CI was not running
 # this script at all (reports/v2026.09.22/UPDATES_NEEDED.md C2).
+mkdir -p "$OUT_DIR"
+STAGE=$(mktemp -d "$OUT_DIR/.build.XXXXXX")
+trap 'rm -rf -- "$STAGE"' EXIT
 echo -e "${GREEN}Building ISO...${NC}"
 set +e +o pipefail
-yes "" | mkarchiso -v -w "$WORK_DIR" -o "$OUT_DIR" -C "$BUILD_CONF" "$PROFILE_DIR"
+yes "" | mkarchiso -v -w "$WORK_DIR" -o "$STAGE" -C "$BUILD_CONF" "$PROFILE_DIR"
 MKARCHISO_EXIT=${PIPESTATUS[1]:-$?}
 set -e -o pipefail
 if [[ "$MKARCHISO_EXIT" -ne 0 ]]; then
     echo -e "${RED}Error: mkarchiso failed with exit code $MKARCHISO_EXIT${NC}" >&2
     exit "$MKARCHISO_EXIT"
 fi
+
+shopt -s nullglob
+images=("$STAGE"/*.iso)
+if (( ${#images[@]} != 1 )) || [[ ! -s ${images[0]} ]]; then
+    echo 'Expected exactly one newly built ISO' >&2
+    exit 1
+fi
+ISO_PATH=${images[0]}
 
 # ---- Build offline install repo (local package cache for the ISO) ---------
 # Downloads the full install closure for neos-packages.txt (targets + group
@@ -264,40 +276,8 @@ if [[ "$OFFLINE_REPO" == "true" ]]; then
         --profile "$REPO_ROOT/$PROFILE_DIR" \
         --build-conf "$REPO_ROOT/$BUILD_CONF"
 
-    # ---- Embed the install repo into the ISO ------------------------------
-    # After mkarchiso produces the ISO, we add the local package repo as a new
-    # directory on the ISO filesystem. This keeps packages accessible to the
-    # installer at /run/archiso/bootmnt/neos/pkg/ without bloating the SquashFS.
-    INSTALL_REPO="$REPO_ROOT/$PROFILE_DIR/install-repo"
-    TMP_ISO=""
-    # A failed xorriso run must not leave a *-with-repo.iso behind: it sorts
-    # before the real image and used to be picked up by the first-glob ISO
-    # consumers (reports/v2026.09.18 M5).
-    trap 'rm -f "${TMP_ISO:-}"' EXIT
-    if [[ -d "$INSTALL_REPO" ]] && [[ -n "$(ls -A "$INSTALL_REPO"/*.pkg.tar.zst 2>/dev/null || true)" ]]; then
-        echo -e "${YELLOW}Adding offline package repo to ISO...${NC}"
-        ISO_PATH=$(find "$REPO_ROOT/$OUT_DIR" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
-        if [[ -n "$ISO_PATH" ]] && command -v xorriso &>/dev/null; then
-            # Create a temporary ISO with the repo added
-            TMP_ISO="${ISO_PATH%.iso}-with-repo.iso"
-            xorriso -indev "$ISO_PATH" \
-                    -outdev "$TMP_ISO" \
-                    -map "$INSTALL_REPO" /neos/pkg \
-                    -boot_image any replay 2>&1 | tail -n 5 || {
-                echo -e "${YELLOW}Warning: Could not add repo to ISO. Install will still work with internet.${NC}"
-                rm -f "$TMP_ISO" 2>/dev/null || true
-            }
-            if [[ -f "$TMP_ISO" ]]; then
-                mv -f "$TMP_ISO" "$ISO_PATH"
-                TMP_ISO=""
-                echo "Offline install repo added to ISO at /neos/pkg/"
-            fi
-        else
-            echo -e "${YELLOW}Warning: xorriso not found or no ISO to patch. Install will need internet.${NC}"
-        fi
-        # Clean up the build-time repo (no longer needed)
-        rm -rf "$INSTALL_REPO" 2>/dev/null || true
-    fi
+    bash tools/embed-install-repo.sh "$ISO_PATH" "$REPO_ROOT/$PROFILE_DIR/install-repo"
+    rm -rf -- "$REPO_ROOT/$PROFILE_DIR/install-repo"
 else
     echo -e "${YELLOW}--no-offline-repo: skipping the offline install package repo "
     echo -e "(the ISO will require a network connection to install).${NC}"
@@ -306,6 +286,8 @@ fi
 echo -e "${GREEN}Running ISO validation...${NC}"
 bash tests/verify_iso_grub.sh
 REQUIRE_ISO=1 bash tests/verify_iso_calamares_libs.sh
-bash tests/verify_iso_smoketest.sh
+if [[ $CI_BUILD == true || ${CI:-} == true ]]; then export REQUIRE_ISO=1; fi
+bash tests/verify_iso_smoketest.sh "$ISO_PATH"
+mv -f -- "$ISO_PATH" "$OUT_DIR/"
 
 echo -e "${GREEN}Build complete! ISO is in $OUT_DIR${NC}"

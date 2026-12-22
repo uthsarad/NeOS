@@ -12,9 +12,9 @@
 # @ / @.snapshots layout the installer creates:
 #
 #   1. mount the top level of the btrfs filesystem (subvolid=5);
-#   2. rename the current root subvolume @ to @.pre-rollback-<timestamp>
-#      (kept, so the rollback itself can be undone);
-#   3. create a new writable @ from @.snapshots/<N>/snapshot.
+#   2. prepare a writable replacement from @.snapshots/<N>/snapshot;
+#   3. atomically exchange it with @, keeping the previous root at the
+#      staging name @.pre-rollback-<timestamp>. Never remove @, even briefly.
 #
 # /home, /var/cache, /var/log and the snapshots live in their own subvolumes and
 # are untouched. It also works when booted into a read-only snapshot from the
@@ -26,7 +26,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 ROOT_SUBVOL="@"
 SNAP_SUBVOL="@.snapshots"
 
-die() { printf 'neos-rollback: %s\n' "$*" >&2; exit 1; }
+die() { logger -t neos-rollback -- "$*" || true; printf 'neos-rollback: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     sed -n '4,5p' "$0" | sed 's/^# \{0,1\}//'
@@ -48,18 +48,23 @@ DEVICE="$(findmnt -nvo SOURCE /.snapshots 2>/dev/null || true)"
 [[ -n "$DEVICE" ]] || die "/.snapshots is not mounted; is this a NeOS Btrfs install?"
 [[ "$(findmnt -no FSTYPE /.snapshots)" == "btrfs" ]] || die "/.snapshots is not on Btrfs"
 
-# Refuse if /boot is mounted from a separate non-root filesystem: swapping only
-# the @ subvolume would leave a newer vmlinuz-linux-lts on /boot paired with an
-# older /usr/lib/modules/<kver> inside the restored @, rendering the system
-# unbootable. (Standard NeOS installs mount only the ESP at /boot/efi, keeping
-# /boot inside @ so kernel and modules roll back atomically.)
-BOOT_SRC="$(findmnt -nvo SOURCE /boot 2>/dev/null || true)"
-if [[ -n "$BOOT_SRC" && "$BOOT_SRC" != "$DEVICE" ]]; then
-    die "/boot is on a separate partition ($BOOT_SRC); rolling back @ alone would mismatch kernel and modules"
+# Even a separate subvolume on the SAME device leaves boot files behind.
+if findmnt -n --mountpoint /boot >/dev/null; then
+    die "a separately mounted /boot cannot be rolled back with @"
+fi
+[[ $(findmnt -no FSROOT /.snapshots) == /@.snapshots ]] || die "unsupported snapshots layout"
+# grub-btrfs may boot a read-only snapshot through a writable overlay.
+if [[ $(findmnt -no FSTYPE /) != overlay ]]; then
+    [[ $(findmnt -nvo SOURCE /) == "$DEVICE" ]] || die "root and snapshots are on different filesystems"
+    case $(findmnt -no FSROOT /) in
+        /@|/@.snapshots/*/snapshot) ;;
+        *) die "unsupported root layout" ;;
+    esac
 fi
 
 TOP="$(mktemp -d /run/neos-rollback.XXXXXX)"
 cleanup() {
+    exec 9<&-
     if mountpoint -q "$TOP"; then umount "$TOP" || true; fi
     rmdir "$TOP" 2>/dev/null || true
 }
@@ -67,6 +72,9 @@ trap cleanup EXIT
 
 mount -o subvolid=5 -- "$DEVICE" "$TOP"
 
+# Lock the top-level directory across independent mounts of this filesystem.
+exec 9< "$TOP"
+flock -n 9 || die "another rollback is in progress"
 SOURCE="$TOP/$SNAP_SUBVOL/$SNAP_ID/snapshot"
 [[ -d "$TOP/$ROOT_SUBVOL" ]] || die "no '$ROOT_SUBVOL' subvolume at the top of $DEVICE; unsupported layout"
 [[ -d "$SOURCE" ]] || die "snapshot $SNAP_ID does not exist (see: neos-rollback --list)"
@@ -78,12 +86,27 @@ if [[ -e "$TOP/$SAVED" ]]; then
     SAVED="${SAVED}-$$"
 fi
 
-# Renaming a mounted subvolume is safe: the running system keeps it by ID.
-mv -T -- "$TOP/$ROOT_SUBVOL" "$TOP/$SAVED"
-if ! btrfs subvolume snapshot -- "$SOURCE" "$TOP/$ROOT_SUBVOL" >/dev/null; then
-    mv -T -- "$TOP/$SAVED" "$TOP/$ROOT_SUBVOL"
-    die "could not create the new root from snapshot $SNAP_ID; nothing was changed"
+[[ ! -e "$TOP/$SAVED" ]] || die "staging subvolume already exists: $SAVED"
+btrfs subvolume show -- "$TOP/$ROOT_SUBVOL" >/dev/null || die "@ is not a subvolume"
+btrfs subvolume snapshot -- "$SOURCE" "$TOP/$SAVED" >/dev/null || die "could not prepare snapshot $SNAP_ID; original root retained"
+# Linux renameat2(RENAME_EXCHANGE) is one filesystem operation. Never fall
+# back to two renames or delete either side after an ambiguous interruption.
+if ! python3 - "$TOP/$ROOT_SUBVOL" "$TOP/$SAVED" <<'PY'
+import ctypes
+import os
+import sys
+
+libc = ctypes.CDLL(None, use_errno=True)
+AT_FDCWD, RENAME_EXCHANGE = -100, 2
+if libc.renameat2(AT_FDCWD, os.fsencode(sys.argv[1]),
+                  AT_FDCWD, os.fsencode(sys.argv[2]), RENAME_EXCHANGE):
+    err = ctypes.get_errno()
+    raise OSError(err, os.strerror(err))
+PY
+then
+    die "could not confirm atomic exchange; inspect @ and $SAVED before retrying"
 fi
+btrfs filesystem sync "$TOP" >/dev/null || die "root exchanged but sync failed; inspect @ and $SAVED"
 
 logger -t neos-rollback "root restored from snapshot $SNAP_ID; previous root kept as $SAVED" || true
 cat <<EOF

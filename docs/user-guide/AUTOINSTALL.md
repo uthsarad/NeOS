@@ -14,6 +14,8 @@ Nothing is wiped unless you confirm it in the installer — a complete config
 (`erase: true` plus a username and password) auto-launches Calamares and
 pre-selects erase; anything less only pre-fills the fields.
 
+The same package checks run before partitioning as in a [manual install](HANDBOOK.md#4-install). Published images need internet; `cidata` provides settings, not packages.
+
 ## Where the config is read from
 
 The live session looks in this order and uses the first hit:

@@ -68,7 +68,7 @@ case "$ACTION" in
         ;;
     "3")
         # One channel today; say what it actually is (no staging repo exists yet).
-        exec /usr/bin/kdialog --icon dialog-information --title "Release Channel" --msgbox "This system follows the NeOS Beta channel: updates come directly from the Arch Linux repositories, and every update is protected by a snapshot taken before and after it.
+        exec /usr/bin/kdialog --icon dialog-information --title "Release Channel" --msgbox "This system follows the NeOS Beta channel: updates come directly from the Arch Linux repositories, and NeOS automatic updates require a pre-update snapshot. Check the snapshot list after any package manager warning.
 
 Choosing a different channel will be possible once NeOS publishes a stable channel."
         ;;
@@ -139,7 +139,7 @@ Are you sure you want to proceed?"; then
                             if (( ROLLBACK_STATUS == 0 )); then
                                 kdialog --icon dialog-information --title "Rollback Successful" --msgbox "Snapshot $ROLLBACK_ID has been restored. Reboot to start it."
                             else
-                                /usr/bin/kdialog --icon dialog-error --title "Rollback Failed" --error "The rollback did not complete and the system was left unchanged. Details: journalctl -t neos-rollback"
+                                /usr/bin/kdialog --icon dialog-error --title "Rollback Failed" --error "Rollback could not be confirmed. Check journalctl -t neos-rollback before restarting or deleting subvolumes."
                             fi
                         fi
                     else
@@ -196,11 +196,14 @@ Proceed?"; then
             close_progress "$PROGRESS"
             PROGRESS=""
 
-            if (( UPDATE_STATUS == 0 )); then
-                /usr/bin/kdialog --icon dialog-information --title "Update Complete" --msgbox "System update completed successfully."
-            else
-                /usr/bin/kdialog --icon dialog-error --title "Update Failed" --error "System update failed. Please check the update logs in /var/log/neos-autoupdate.log."
-            fi
+            case "$UPDATE_STATUS" in
+                0) /usr/bin/kdialog --title "Update Complete" --msgbox "System update completed successfully." ;;
+                10) /usr/bin/kdialog --title "Update Skipped" --msgbox "Another package operation is active. Try again later." ;;
+                11) /usr/bin/kdialog --title "Update Skipped" --sorry "Snapper or its root configuration is unavailable." ;;
+                12) /usr/bin/kdialog --title "Update Skipped" --sorry "Protected updates require a Btrfs root filesystem." ;;
+                13) /usr/bin/kdialog --title "Snapshot Incomplete" --sorry "Packages updated, but the post-update snapshot failed. See /var/log/neos-autoupdate.log for the pre-update snapshot number." ;;
+                *) /usr/bin/kdialog --title "Update Failed" --error "System update failed. Please check /var/log/neos-autoupdate.log." ;;
+            esac
         fi
         ;;
 esac
