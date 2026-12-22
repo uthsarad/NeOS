@@ -24,4 +24,12 @@ fi
 echo '[PASS] notification options precede -- and message arguments stay intact'
 
 # Exercise complete scripts with temporary paths and stub commands.
+if ! python3 -c "import yaml" >/dev/null 2>&1; then
+    if [[ "${REQUIRE_TOOLS:-0}" == "1" ]]; then
+        echo "[FAIL] PyYAML is required (REQUIRE_TOOLS=1) to run maintenance_runtime.py"
+        exit 1
+    fi
+    echo "[WARN] PyYAML not installed — skipping maintenance_runtime.py (install python-yaml / python3-yaml)."
+    exit 0
+fi
 python3 -B tests/maintenance_runtime.py
