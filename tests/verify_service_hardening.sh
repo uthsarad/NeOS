@@ -56,6 +56,28 @@ verify_service() {
             done
             return 0
             ;;
+        neos-live-fallback.service)
+            # Starts Xorg and `su - liveuser` when SDDM cannot. ProtectHome,
+            # PrivateTmp and NoNewPrivileges hide /home, hide the X11 socket and
+            # break the setuid transition; ProtectSystem=strict makes /run/user
+            # and /var/log read-only. Require the isolation it can keep.
+            CONTENT=$(grep -v '^[[:space:]]*#' "$SERVICE_FILE")
+            for forbidden in ProtectSystem=strict ProtectHome=yes ProtectHome=read-only PrivateTmp=yes NoNewPrivileges=yes; do
+                if [[ "$CONTENT" == *"$forbidden"* ]]; then
+                    echo "[FAIL] $SERVICE_FILE contains $forbidden — breaks the Xorg/su live fallback"
+                    return 1
+                fi
+            done
+            for required in "ProtectSystem=full" "ProtectKernelTunables=yes" "ProtectControlGroups=yes" "RestrictRealtime=yes"; do
+                if [[ "$CONTENT" == *"$required"* ]]; then
+                    echo "  [PASS] $required found"
+                else
+                    echo "[FAIL] $SERVICE_FILE missing $required"
+                    return 1
+                fi
+            done
+            return 0
+            ;;
     esac
 
     CONTENT=$(<"$SERVICE_FILE")

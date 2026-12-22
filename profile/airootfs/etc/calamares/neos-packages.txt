@@ -575,7 +575,9 @@ xfwm4
 xkeyboard-config
 xmlsec
 xorg-server
+xorg-xauth
 xorg-xhost
+xorg-xinit
 xorg-xinput
 xorg-xprop
 xorg-xrandr
