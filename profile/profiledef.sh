@@ -29,6 +29,7 @@ file_permissions=(
   ["/root/customize_airootfs.sh"]="0:0:755"
   ["/etc/sudoers.d"]="0:0:750"
   ["/etc/sudoers.d/wheel"]="0:0:440"
+  ["/etc/issue"]="0:0:644"
   ["/etc/polkit-1/rules.d"]="0:102:750"
   ["/etc/snapper/configs"]="0:0:750"
   ["/etc/snapper/configs/root"]="0:0:640"

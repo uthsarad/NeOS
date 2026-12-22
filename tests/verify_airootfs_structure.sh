@@ -221,7 +221,9 @@ echo "Verifying /etc/skel/.bashrc starts cleanly..."
 
 SKEL_HOME="$(mktemp -d)"
 # Without a TTY, bash -i always reports missing job control; ignore just that.
-BASHRC_ERR="$(HOME="$SKEL_HOME" bash --noprofile --rcfile profile/airootfs/etc/skel/.bashrc -i -c true </dev/null 2>&1 >/dev/null \
+# Run it in its own session so a background test run cannot stop it with
+# SIGTTIN when it touches the controlling terminal.
+BASHRC_ERR="$(HOME="$SKEL_HOME" timeout 10 setsid bash --noprofile --rcfile profile/airootfs/etc/skel/.bashrc -i -c true </dev/null 2>&1 >/dev/null \
     | grep -vE 'cannot set terminal process group|no job control in this shell' || true)"
 rm -rf "$SKEL_HOME"
 if [[ -z "$BASHRC_ERR" ]]; then

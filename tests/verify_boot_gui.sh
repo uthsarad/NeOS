@@ -58,6 +58,46 @@ else
     echo "[FAIL] Calamares does not enable SDDM on the installed system"; FAIL=1
 fi
 
+# Keep the display-manager alias in the installed overlay as a safety net. If
+# Calamares' service-enablement step is skipped, graphical.target still pulls
+# SDDM in through Wants=display-manager.service instead of leaving a TTY.
+if grep -qxF "etc/systemd/system/display-manager.service" "$OVERLAY"; then
+    echo "PASS: installed overlay carries the display-manager.service alias"
+else
+    echo "[FAIL] installed overlay omits display-manager.service — a skipped enable step boots to tty1"; FAIL=1
+fi
+
+# A late VM display seat must not exhaust SDDM's default two-attempt limit and
+# leave the machine on tty1 for the rest of the boot.
+SDDM_LIMITS="profile/airootfs/etc/systemd/system/sddm.service.d/30-neos-start-limit.conf"
+if [[ -f "$SDDM_LIMITS" ]] && grep -qx 'StartLimitBurst=5' "$SDDM_LIMITS" \
+    && grep -qx 'RestartSec=2' "$SDDM_LIMITS" \
+    && grep -qxF "etc/systemd/system/sddm.service.d/30-neos-start-limit.conf" "$OVERLAY"; then
+    echo "PASS: SDDM retries a late display seat on live and installed systems"
+else
+    echo "[FAIL] SDDM start-limit drop-in missing or not in the installed overlay"; FAIL=1
+fi
+
+# A bare TTY login prompt is not a diagnosis. The console issue file tells the
+# person what failed and how to recover, on the live medium and installed disk.
+ISSUE_FILE="profile/airootfs/etc/issue"
+if [[ -f "$ISSUE_FILE" ]] && grep -q 'neos-doctor' "$ISSUE_FILE" \
+    && grep -q 'Safe Graphics' "$ISSUE_FILE" \
+    && grep -qxF "etc/issue" "$OVERLAY"; then
+    echo "PASS: console issue file explains graphical recovery and reaches installed systems"
+else
+    echo "[FAIL] $ISSUE_FILE missing recovery guidance or not in the installed overlay"; FAIL=1
+fi
+
+# The live probe must leave the same guidance on tty1 when the desktop fails,
+# not only in the serial log used by CI.
+PROBE_SCRIPT="profile/airootfs/usr/local/bin/neos-boot-probe"
+if grep -q '/dev/tty1' "$PROBE_SCRIPT" && grep -q 'neos-doctor' "$PROBE_SCRIPT"; then
+    echo "PASS: live boot probe writes a recovery message to tty1"
+else
+    echo "[FAIL] $PROBE_SCRIPT does not write a recovery message to tty1"; FAIL=1
+fi
+
 if grep -Fq -- "- id:       desktopcheck" "$SETTINGS" \
     && grep -Fq -- "- shellprocess@desktopcheck" "$SETTINGS" \
     && grep -Fq 'systemctl get-default)\" = graphical.target' "$DESKTOP_CHECK" \
