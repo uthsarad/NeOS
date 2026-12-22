@@ -2,6 +2,8 @@
 
 Thanks for your interest in improving NeOS! This guide covers how to propose changes and keep the project maintainable.
 
+See the [developer quickstart](docs/development/QUICKSTART.md) for targeted tests, generated files and installed-system VM checks.
+
 ## Getting started
 
 1. Fork the repository (https://github.com/uthsarad/NeOS) and create a feature branch from `testing` — that is the branch CI builds and cuts releases from, while `main` stays idle until the official public release.

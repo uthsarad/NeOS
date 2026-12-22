@@ -470,6 +470,12 @@ jobs:
 
           bash build.sh --ci --no-offline-repo
 
+          shopt -s nullglob
+          images=(out/*.iso)
+          if (( ${#images[@]} != 1 )); then
+            echo "::error::Expected only the newly validated ISO in out/"
+            exit 1
+          fi
           ls -lh "$GITHUB_WORKSPACE/out"
 
       # NOTE: ISO validation (verify_iso_grub.sh, verify_iso_calamares_libs.sh,
@@ -504,16 +510,9 @@ jobs:
 
           cd "$GITHUB_WORKSPACE"
 
-          # Pick the NEWEST image by mtime instead of the first glob match: a
-          # leftover temporary (build.sh writes "${iso}-with-repo.iso" while
-          # embedding the offline repo, and '-' sorts before '.') would
-          # otherwise be selected over the real image (reports/v2026.09.18 M5).
-          ISO_FILE=$(find out -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
-
-          if [[ -z "$ISO_FILE" ]]; then
-            echo "::error::No ISO found in out/ to upload"
-            exit 1
-          fi
+          # The shared build step requires exactly one validated image.
+          images=(out/*.iso)
+          ISO_FILE=${images[0]}
           echo "Selected ISO for upload: $ISO_FILE"
 
           ISO_SIZE=$(stat -c%s "$ISO_FILE")
@@ -600,9 +599,8 @@ jobs:
           chmod +x tools/gen-torrent.sh
           ./tools/gen-torrent.sh out
 
-          # Newest image by mtime, the same rule as "Prepare ISO for upload"
-          # (a first-glob match can pick a stale or temporary image; M5).
-          ISO_FILE=$(find "$GITHUB_WORKSPACE/out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+          images=(out/*.iso)
+          ISO_FILE=${images[0]}
           if [[ -n "$ISO_FILE" && -n "${SOURCEFORGE_PROJECT:-}" ]]; then
             ISO_BASENAME="${ISO_FILE##*/}"
             TORRENT_FILE="${ISO_BASENAME}.torrent"

@@ -25,7 +25,7 @@ Unlike a standard Arch Linux installation which is "Do It Yourself" (DIY), NeOS 
 *   **Hardware**: A 64-bit (x86_64) computer.
     *   *Architecture Limitations:* `x86_64` is the only supported architecture, including the full GUI experience, Calamares installer, snapshots, and ZRAM compression.
 *   **Storage**: At least 20GB of free disk space (SSD recommended).
-*   **Memory**: At least 4GB RAM (8GB+ recommended).
+*   **Memory**: 4 GB RAM for desktop use (8 GB recommended). The installer only checks for 2 GB; passing that check does not mean the desktop will run comfortably.
 *   **Boot Mode**: UEFI (recommended) or Legacy BIOS.
 *   **USB Drive**: A USB flash drive (8GB+) for the installer.
 
@@ -82,12 +82,20 @@ place an EFI System Partition on the secondary drive and mount it at
 The installer verifies that the installed system has the graphical login
 manager, desktop sessions and graphical boot target before reporting success.
 
-Internet is optional: a locally built ISO (`sudo ./build.sh`) embeds an offline
-package repo, and Calamares no longer refuses to continue without a network.
-CI-published ISOs still install from the network.
+| Image | Package source |
+| --- | --- |
+| Published ISO or `--no-offline-repo` build | Internet required throughout installation |
+| Default local `sudo ./build.sh` build | Online mirrors preferred; embedded packages available offline |
 
-For a hands-off install (second volume labelled `cidata` with
-`autoinstall.yaml`), see **[Unattended install](AUTOINSTALL.md)**.
+The welcome page can show an internet warning even on an offline-capable image.
+Before partitioning, the installer resolves packages and checks the NeOS files.
+If that fails, reconnect or verify the ISO and restart the installer. This check
+does not download every online package or protect against later network loss.
+Only Btrfs is supported for root. Keep `/boot` inside the root subvolume so
+rollback restores matching kernels and modules. The EFI partition is separate.
+
+For an assisted install (second volume labelled `cidata` with
+`autoinstall.yaml`), see **[Assisted install](AUTOINSTALL.md)**.
 
 ### 5. First Boot
 After installation, remove the USB drive and reboot. You will be greeted by the NeOS login screen.

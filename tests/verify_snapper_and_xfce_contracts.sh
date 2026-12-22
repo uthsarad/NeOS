@@ -27,14 +27,10 @@ else
     fail "etc/snapper/configs/root missing FSTYPE=\"btrfs\" or SUBVOLUME=\"/\""
 fi
 
-if grep -q -- '--type pre --columns' "$POST_HOOK"; then
-    fail "99-neos-snapshot-post.hook uses invalid 'snapper list --type pre' flag"
-else
-    pass "99-neos-snapshot-post.hook avoids invalid 'snapper list --type pre'"
-fi
-
-if grep -q 'NEOS_AUTOUPDATE_ACTIVE' "$PRE_HOOK" \
-   && grep -q 'NEOS_AUTOUPDATE_ACTIVE' "$POST_HOOK" \
+helper=/usr/share/neos/snapshot-hook.sh
+if grep -Fxq "Exec = /usr/bin/bash $helper pre" "$PRE_HOOK" \
+   && grep -Fxq "Exec = /usr/bin/bash $helper post" "$POST_HOOK" \
+   && grep -q 'NEOS_AUTOUPDATE_ACTIVE' "profile/airootfs$helper" \
    && grep -q 'NEOS_AUTOUPDATE_ACTIVE=1' "$AUTOUPDATE"; then
     pass "neos-autoupdate.sh and libalpm snapshot hooks coordinate via NEOS_AUTOUPDATE_ACTIVE"
 else

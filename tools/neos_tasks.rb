@@ -6,7 +6,7 @@ require 'set'
 
 module Neos
   module Tasks
-    VERSION = '2026.12.12'
+    VERSION = File.read(File.expand_path('../VERSION', __dir__)).strip.freeze
 
     class << self
       # Profile auditing was consolidated into tools/neos-profile-audit (Rust).
@@ -31,17 +31,28 @@ module Neos
       def run_tests(root_dir = '.')
         puts "\e[1;36m[Ruby::TestRunner]\e[0m Executing NeOS verification suite..."
         test_scripts = Dir.glob(File.join(root_dir, 'tests/verify_*.sh')).sort
+        raise 'No verification scripts found' if test_scripts.empty?
+
         failed = []
+        skipped = 0
+        timed_out = []
+        passed = 0
 
         test_scripts.each do |script|
           name = File.basename(script)
           if %w[verify_iso_calamares_libs.sh verify_iso_smoketest.sh].include?(name)
             puts "  • Skipping #{name} (requires built ISO)"
+            skipped += 1
             next
           end
           print "  • Running #{name}... "
-          output, status = Open3.capture2e('bash', script)
-          if status.success?
+          budget = name.match?(/rust|go_|ruby|csharp/) ? '420s' : '120s'
+          output, status = Open3.capture2e('timeout', budget, 'bash', script)
+          if status.exitstatus == 124
+            timed_out << name
+            puts "TIMED OUT (#{budget})"
+          elsif status.success?
+            passed += 1
             puts "\e[1;32mPASSED\e[0m"
           else
             puts "\e[1;31mFAILED\e[0m"
@@ -50,12 +61,10 @@ module Neos
           end
         end
 
-        if failed.empty?
-          puts "\e[1;32m✓ All #{test_scripts.size} tests passed flawlessly!\e[0m"
-          true
-        else
-          raise "The following tests failed: #{failed.join(', ')}"
-        end
+        puts "Discovered: #{test_scripts.size}, passed: #{passed}, skipped: #{skipped}, failed: #{failed.size}, timed out: #{timed_out.size}"
+        raise "Verification failed: #{(failed + timed_out).join(', ')}" unless failed.empty? && timed_out.empty?
+
+        true
       end
     end
   end

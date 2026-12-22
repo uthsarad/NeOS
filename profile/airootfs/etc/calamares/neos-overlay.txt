@@ -130,6 +130,7 @@ usr/share/neos/iphone-mirror/iphone_mirror/pairing.py
 usr/share/neos/iphone-mirror/iphone_mirror/ui.py
 usr/share/neos/iphone-mirror/iphone_mirror/video.py
 usr/share/neos/iphone-mirror/licenses/playfair-LICENSE.md
+usr/share/neos/snapshot-hook.sh
 usr/share/neos/zeroair/LICENSE
 usr/share/neos/zeroair/airdrop_service.py
 usr/share/neos/zeroair/protocol_layer/opendrop/__init__.py
