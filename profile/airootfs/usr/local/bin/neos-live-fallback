@@ -47,5 +47,16 @@ sleep 2
 UID_NUM="$(id -u "$LOGIN_USER")"
 install -d -o "$LOGIN_USER" -g users -m 0700 "/run/user/${UID_NUM}"
 chvt "$VT" 2>/dev/null || true
-exec su -s /bin/bash - "$LOGIN_USER" -c \
-    "XDG_RUNTIME_DIR=/run/user/${UID_NUM} XDG_SESSION_TYPE=x11 exec dbus-run-session -- xinit /usr/bin/startxfce4 -- /usr/bin/Xorg :0 vt${VT} -nolisten tcp"
+
+# Run Xorg as root through xinit (the display-manager path), then drop to the
+# live user for the session. This avoids Xorg.wrap's console-user restriction,
+# which a systemd service has no controlling terminal to satisfy.
+XAUTH="/run/neos-live-fallback.Xauthority"
+rm -f "$XAUTH"
+xauth -f "$XAUTH" add :0 . "$(mcookie)"
+chown "$LOGIN_USER":users "$XAUTH"
+chmod 0600 "$XAUTH"
+
+exec xinit /bin/su -s /bin/bash - "$LOGIN_USER" -c \
+    "XDG_RUNTIME_DIR=/run/user/${UID_NUM} XDG_SESSION_TYPE=x11 DISPLAY=:0 XAUTHORITY=${XAUTH} exec dbus-run-session -- /usr/bin/startxfce4" \
+    -- /usr/bin/Xorg :0 vt"${VT}" -auth "$XAUTH" -nolisten tcp
