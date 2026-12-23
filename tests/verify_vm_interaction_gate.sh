@@ -3,6 +3,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+if ! python3 -c "import yaml" >/dev/null 2>&1; then
+    if [[ "${REQUIRE_TOOLS:-0}" == "1" ]]; then
+        echo "[FAIL] PyYAML is required (REQUIRE_TOOLS=1) to validate the VM interaction workflow"
+        exit 1
+    fi
+    echo "[WARN] PyYAML not installed — skipping VM interaction workflow gate (install python-yaml / python3-yaml)."
+    exit 0
+fi
+
 python3 - <<'PY'
 import yaml
 

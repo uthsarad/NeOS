@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- ISO builds no longer abort inside `mkarchiso` with `target not found`: `tools/check-package-sources.sh` resolves the whole live package list against the configured repositories before the bootstrap starts, and `xf86-video-vmware` is gone from `packages.x86_64` — the Arch repositories dropped it and chaotic-aur never carried it, so every build failed regardless of the guest type. VMware guests use the in-kernel `vmwgfx`/`modesetting` path. The dependency errors now print one command with the official packages the build needs (`archiso`, `squashfs-tools`, `zstd`, `libisoburn`, `libarchive`, `pacman-contrib`, `python`).
+- The bundled ZeroAir AirDrop stack pins `minimum_version = TLS 1.2` on both TLS contexts instead of relying on the library default floor, and the OpenDrop server logs request header names (and paths without their query strings) rather than raw header values, clearing the "insecure SSL/TLS version" and "clear-text logging of sensitive information" findings.
+- The offline install-repo embed step no longer aborts every local `sudo ./build.sh`: `xorriso` only accepts `0` or `32-63` as the `-return_with` exit value, so `-return_with SORRY 1` was rejected before the staged ISO was opened and the build died at the last step (CI stayed green because it builds with `--no-offline-repo`). The offline path also checks for `python3` up front — `tools/gen-install-repo.sh` extracts detached package signatures with it and `archiso` does not install it — instead of failing after the full package download.
+- The live medium now falls back to Xfce on X11 (tty7) if SDDM does not produce a greeter or a `liveuser` session within 45 seconds, and SDDM no longer hard-requires the runtime `liveuser` setup service or exits to tty1 after a crashed autologin session. The fallback is live-only and ships `xorg-xinit`/`xorg-xauth`.
+- The live boot probe no longer holds `graphical.target` (and `plymouth-quit-wait`) open while it waits for the desktop, so a failed graphical start shows the console diagnostic instead of leaving the boot splash frozen for the full probe timeout.
+- The installed-system overlay now always carries the `display-manager.service` alias, so `graphical.target` still starts SDDM if Calamares' service-enablement step is skipped.
+- SDDM now retries a late virtual-machine display seat (five attempts, 2s apart) instead of exhausting upstream's two-attempt limit and leaving the rest of the boot on tty1.
+- A text-console boot now prints actionable recovery guidance (via `/etc/issue` and the live probe's tty1 message) instead of a bare login prompt, and the troubleshooting guide documents the `neos-doctor`/Safe Graphics/snapshot recovery paths.
+
 ## [2026.12.12] - 2026-12-12
 
 ### Fixed

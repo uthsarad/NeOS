@@ -162,5 +162,13 @@ if sys.argv[1:] == ["settle", "--timeout=5"]:
         assert all(command[0] == "settle" for command in calls(root))
         print(f"[PASS] {name}: refuses writes through a symlink")
 
+# xf86-video-vmware left the Arch repositories and no configured repository
+# publishes it, so listing it aborts mkarchiso with "target not found". VMware
+# guests use the in-kernel vmwgfx/modesetting path instead.
+for manifest in ("profile/packages.x86_64",
+                 "profile/airootfs/etc/calamares/neos-packages.txt"):
+    assert "xf86-video-vmware" not in Path(manifest).read_text().splitlines(), manifest
+print("[PASS] package lists rely on the in-kernel vmwgfx path, not the AUR-only DDX")
+
 print("[PASS] VM graphics fallback verified")
 PY

@@ -1,0 +1,11 @@
+NeOS \r (\l)
+
+If the graphical desktop did not start, the text console is still usable.
+Log in, then run:
+
+  neos-doctor
+  journalctl -b -u sddm -u neos-session-select --no-pager
+
+Live medium: reboot and choose "NeOS (Safe Graphics)" from the boot menu.
+Installed system: choose a working snapshot in the GRUB menu, or boot the
+live medium and run "neos-rollback <number>".

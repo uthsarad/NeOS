@@ -1,0 +1,26 @@
+[Unit]
+Description=NeOS live graphical fallback (Xfce on X11)
+Documentation=file:///usr/local/bin/neos-live-fallback
+# Start after SDDM's job has completed or failed. Do not order this unit after
+# graphical.target: it is itself wanted by that target, which would create an
+# ordering cycle.
+After=sddm.service neos-liveuser-setup.service
+Wants=sddm.service
+
+[Service]
+# The script waits in the background; it must not hold graphical.target open.
+Type=simple
+ExecStart=/usr/local/bin/neos-live-fallback
+Restart=on-failure
+RestartSec=5
+StartLimitBurst=3
+# Xorg and su need the real /home, /dev/tty*, and /run/user. Keep the sandbox
+# light: ProtectSystem=full leaves /var writable for the Xorg log, and kernel
+# modules stay loadable in case Xorg needs to bind a display driver.
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=graphical.target

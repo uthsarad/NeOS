@@ -255,6 +255,13 @@ expand_closure() {
 }
 
 if [[ "$SKIP_DOWNLOAD" == false ]]; then
+    # The detached-signature extraction below needs python3. Check it before the
+    # multi-gigabyte download rather than after it.
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "Error: python3 is required to extract package signatures (sudo pacman -S python)." >&2
+        exit 1
+    fi
+
     if [[ "$FORCE_REFRESH" == true ]]; then
         echo "Refreshing: deleting cached packages..."
         rm -f "$REPO_DIR"/*.pkg.tar.zst "$REPO_DIR"/*.pkg.tar.zst.sig 2>/dev/null || true

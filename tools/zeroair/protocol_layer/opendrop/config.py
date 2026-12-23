@@ -129,7 +129,7 @@ class AirDropConfig:
             logger.debug("No Apple ID Validation Record found")
 
     def create_default_key(self):
-        logger.info(f"Create new self-signed certificate in {self.key_dir}")
+        logger.info("Creating a self-signed certificate for this device")
         if not os.path.exists(self.key_dir):
             os.makedirs(self.key_dir)
         subprocess.run(
@@ -160,6 +160,10 @@ class AirDropConfig:
             ssl.Purpose.CLIENT_AUTH, cafile=self.root_ca_file
         )
         ctx.load_cert_chain(self.cert_file, keyfile=self.key_file)
+        # AirDrop peers authenticate with self-signed certificates, so
+        # certificate verification stays off exactly as on Apple platforms, but
+        # the handshake must never negotiate TLS 1.0/1.1.
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.verify_mode = (
             ssl.CERT_NONE
         )  # we accept self-signed certificates as does Apple
@@ -170,6 +174,7 @@ class AirDropConfig:
             ssl.Purpose.SERVER_AUTH, cafile=self.root_ca_file
         )
         ctx.load_cert_chain(self.cert_file, keyfile=self.key_file)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
         ctx.verify_mode = (
             ssl.CERT_NONE
