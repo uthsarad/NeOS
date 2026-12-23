@@ -49,7 +49,7 @@ grep -q 'mv -f -- "$tmp/new.iso" "$iso"' "$EMBED" \
     || fail "The embedded ISO is no longer moved into place after verification"
 echo "  [PASS] embedded ISO replaces the staged image only after verification"
 
-grep -q 'command -v python3' "$BUILD" \
+grep -q 'require_tool python3 python' "$BUILD" \
     || fail "build.sh no longer checks for python3 before the offline repo step"
 echo "  [PASS] build.sh declares the python3 dependency of the offline repo step"
 

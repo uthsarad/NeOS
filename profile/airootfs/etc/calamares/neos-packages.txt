@@ -565,7 +565,6 @@ xf86-video-fbdev
 xf86-video-nouveau
 xf86-video-qxl
 xf86-video-vesa
-xf86-video-vmware
 xfce4-panel
 xfce4-session
 xfce4-settings

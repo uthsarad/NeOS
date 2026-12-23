@@ -70,34 +70,34 @@ if [ "$EUID" -ne 0 ]; then
   exit 1
 fi
 
-# Check for dependencies
-if ! command -v mkarchiso &> /dev/null; then
-    echo -e "${RED}Error: mkarchiso could not be found. Please install 'archiso' (sudo pacman -S archiso).${NC}" >&2
-    exit 1
-fi
+# Check for dependencies. Everything the build needs is in the official
+# repositories, so a missing tool can always be fixed with one command.
+BUILD_DEPENDENCIES="archiso squashfs-tools zstd libisoburn libarchive pacman-contrib python"
 
-if ! command -v mksquashfs &> /dev/null; then
-    echo -e "${RED}Error: mksquashfs could not be found. Please install 'squashfs-tools' (sudo pacman -S squashfs-tools).${NC}" >&2
+require_tool() {
+    local tool="$1" package="$2"
+    if command -v "$tool" >/dev/null 2>&1; then
+        return 0
+    fi
+    echo -e "${RED}Error: $tool could not be found. Please install '$package'.${NC}" >&2
+    echo "Official Arch packages required by this build:" >&2
+    echo "    sudo pacman -S --needed $BUILD_DEPENDENCIES" >&2
     exit 1
-fi
+}
 
+require_tool mkarchiso archiso
+require_tool mksquashfs squashfs-tools
 # Sentinel: [Security] Ensure required compression dependencies are present for pipelines
-if ! command -v zstd &> /dev/null; then
-    echo -e "${RED}Error: zstd could not be found. Please install 'zstd' (sudo pacman -S zstd).${NC}" >&2
-    exit 1
-fi
+require_tool zstd zstd
 
 if [[ $OFFLINE_REPO == true ]]; then
-    for tool in xorriso bsdtar repo-add; do
-        command -v "$tool" >/dev/null || { echo "Offline build requires $tool" >&2; exit 1; }
-    done
+    require_tool xorriso libisoburn
+    require_tool bsdtar libarchive
+    require_tool repo-add pacman-contrib
     # tools/gen-install-repo.sh extracts detached signatures from the sync
     # databases with python3, and archiso does not depend on it. Without this
     # check the build only failed after downloading the whole package closure.
-    if ! command -v python3 >/dev/null; then
-        echo "Offline build requires python3 (sudo pacman -S python)" >&2
-        exit 1
-    fi
+    require_tool python3 python
 fi
 
 # Configuration
@@ -233,6 +233,13 @@ find "$REPO_ROOT/$PROFILE_DIR/airootfs" -type f -name '*.py[co]' -delete 2>/dev/
 # copy manifest). Shared with CI -- tools/gen-manifests.sh is the single source
 # of truth; a stale manifest means installed systems silently miss files.
 bash tools/gen-manifests.sh "$REPO_ROOT"
+
+# Resolve every package against the configured repositories first: mkarchiso
+# reports an unavailable name only after the airootfs bootstrap has started,
+# which throws away the packages it already downloaded.
+bash tools/check-package-sources.sh --config "$BUILD_CONF" \
+    "$PROFILE_DIR/packages.x86_64" \
+    "$PROFILE_DIR/airootfs/etc/calamares/neos-packages.txt"
 
 # Bolt: [Performance] Optimize subprocess overhead in packaging and compression pipelines (Delegated by Architect)
 # Run mkarchiso
