@@ -91,6 +91,13 @@ if [[ $OFFLINE_REPO == true ]]; then
     for tool in xorriso bsdtar repo-add; do
         command -v "$tool" >/dev/null || { echo "Offline build requires $tool" >&2; exit 1; }
     done
+    # tools/gen-install-repo.sh extracts detached signatures from the sync
+    # databases with python3, and archiso does not depend on it. Without this
+    # check the build only failed after downloading the whole package closure.
+    if ! command -v python3 >/dev/null; then
+        echo "Offline build requires python3 (sudo pacman -S python)" >&2
+        exit 1
+    fi
 fi
 
 # Configuration

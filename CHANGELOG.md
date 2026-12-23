@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The offline install-repo embed step no longer aborts every local `sudo ./build.sh`: `xorriso` only accepts `0` or `32-63` as the `-return_with` exit value, so `-return_with SORRY 1` was rejected before the staged ISO was opened and the build died at the last step (CI stayed green because it builds with `--no-offline-repo`). The offline path also checks for `python3` up front — `tools/gen-install-repo.sh` extracts detached package signatures with it and `archiso` does not install it — instead of failing after the full package download.
 - The live medium now falls back to Xfce on X11 (tty7) if SDDM does not produce a greeter or a `liveuser` session within 45 seconds, and SDDM no longer hard-requires the runtime `liveuser` setup service or exits to tty1 after a crashed autologin session. The fallback is live-only and ships `xorg-xinit`/`xorg-xauth`.
 - The live boot probe no longer holds `graphical.target` (and `plymouth-quit-wait`) open while it waits for the desktop, so a failed graphical start shows the console diagnostic instead of leaving the boot splash frozen for the full probe timeout.
 - The installed-system overlay now always carries the `display-manager.service` alias, so `graphical.target` still starts SDDM if Calamares' service-enablement step is skipped.
