@@ -95,6 +95,24 @@ else
     FAIL=1
 fi
 
+# CodeQL: "Use of insecure SSL/TLS version" and "Clear-text logging of
+# sensitive information". AirDrop accepts self-signed peers, but the handshake
+# never negotiates below TLS 1.2 and no request header value reaches the log.
+OPENDROP_OVERLAY="$OVERLAY_ROOT/protocol_layer/opendrop"
+if [[ "$(grep -cF 'ctx.minimum_version = ssl.TLSVersion.TLSv1_2' "$OPENDROP_OVERLAY/config.py")" -eq 2 ]]; then
+    echo "  [PASS] OpenDrop TLS contexts require TLS 1.2 or newer"
+else
+    echo "[FAIL] OpenDrop TLS contexts do not pin minimum_version to TLS 1.2"
+    FAIL=1
+fi
+
+if grep -qF '{self.headers}' "$OPENDROP_OVERLAY/server.py"; then
+    echo "[FAIL] OpenDrop server logs raw HTTP header values"
+    FAIL=1
+else
+    echo "  [PASS] OpenDrop server logs header names only"
+fi
+
 # Verify CLI help and status work cleanly against the overlay runtime
 HELP_OUT="$(NEOS_ZEROAIR_HOME="$PWD/$OVERLAY_ROOT" bash "$CLI_BIN" --help)"
 if [[ "$HELP_OUT" == *"Usage: neos-zeroair"* ]]; then

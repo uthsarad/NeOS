@@ -36,6 +36,11 @@ from .util import AirDropUtil
 logger = logging.getLogger(__name__)
 
 
+def _log_path(path):
+    """Log the request path only: query strings can carry pairing data."""
+    return path.split("?", 1)[0]
+
+
 class AirDropServer:
     """
     Announces an HTTPS AirDrop server in the local network via mDNS.
@@ -159,7 +164,7 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
         """
         Answer get requests
         """
-        logger.debug(f"GET request at {self.path}")
+        logger.debug("GET request at %s", _log_path(self.path))
         body = "\n".encode("utf-8")
         self._set_response(len(body))
         self.wfile.write(body)
@@ -329,8 +334,9 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
         Handle post requests
         """
 
-        logger.debug(f"POST request at {self.path}")
-        logger.debug(f"Headers\n{self.headers}")
+        logger.debug("POST request at %s", _log_path(self.path))
+        # Only the header names: values can carry credentials.
+        logger.debug("POST header names: %s", ", ".join(self.headers.keys()))
 
         if self.path == "/Discover":
             self.handle_discover()
@@ -339,13 +345,14 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
         elif self.path == "/Upload":
             self.handle_upload()
         else:
-            logger.debug(f"POST request at {self.path}")
+            logger.debug("POST request at %s", _log_path(self.path))
             self.send_response(400)
             self.send_header("Content-Length", 0)
             self.end_headers()
 
     def log_message(self, format, *args):
         # pylint: disable=redefined-builtin
+        message = (format % args).split("?", 1)[0]
         logger.debug(
-            f"{self.client_address[0]} - - [{self.log_date_time_string()}] {format % args}"
+            f"{self.client_address[0]} - - [{self.log_date_time_string()}] {message}"
         )
